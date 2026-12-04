@@ -16,6 +16,16 @@ on:
         type: choice
         options: [compile, appetize, test, showcase, testflight, stackcheck]
         default: compile
+      runner:
+        description: "macos-15-intel (always picks up) or macos-26 (Apple Silicon; has newer Xcodes)"
+        type: choice
+        options: [macos-15-intel, macos-26]
+        default: macos-15-intel
+      xcode:
+        description: "Xcode major version (27 = iOS 27 SDK, required by App Store Connect from April 2027)"
+        type: choice
+        options: ["26", "27"]
+        default: "26"
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -26,7 +36,7 @@ jobs:
     # Intel runner: the arm64 macOS pool is capacity-constrained (jobs were dropped unstarted).
     # macos-26 (Apple Silicon) is faster, but on 2026-10-13 and 2026-10-14 its jobs sat queued without a runner;
     # the Intel image always picks up. 100 minutes leaves room for the Appetize package and slow Intel runners.
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 100
     env:
       # Showcase: only ShowcaseTests, on the calm presentation dataset. SHOTS: any run that takes screenshots.
@@ -40,10 +50,13 @@ jobs:
 
       - name: Xcode version
         run: |
-          # Liquid Glass (.glassEffect) needs the iOS 26 SDK / Swift 6.2: select the newest Xcode 26 on the runner.
-          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          # Liquid Glass (.glassEffect) needs the iOS 26 SDK / Swift 6.2: select the newest Xcode of the asked major
+          # version (26 unless a manual run picks 27) on the runner.
+          MAJOR="${{ inputs.xcode || '26' }}"
+          echo "Xcodes on this runner:"; ls /Applications | grep -i xcode || true
+          XC=$(ls -d /Applications/Xcode_${MAJOR}*.app 2>/dev/null | sort -V | tail -1)
           echo "Selecting $XC"
-          if [ -z "$XC" ]; then echo "Xcode 26 not found"; ls /Applications | grep -i xcode; exit 1; fi
+          if [ -z "$XC" ]; then echo "Xcode $MAJOR not found"; exit 1; fi
           sudo xcode-select -s "$XC/Contents/Developer"
           xcodebuild -version
           swift --version
