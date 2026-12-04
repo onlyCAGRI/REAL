@@ -3656,5 +3656,18 @@
   "Arama ve eklemek ücretsiz. Kaydırarak keşfetmek Pro ile.": "Searching and adding are free. Swipe discovery comes with Pro.",
   "Yeni kartlar": "New cards",
   "Biri bu kategoriye kart ekleyince bildirim gelsin": "Notify me when someone adds a card to this category",
-  "Noktalı": "Dotted"
+  "Noktalı": "Dotted",
+  "Davet edildi": "Invited",
+  "sen": "you",
+  "Panoya davet et": "Invite to Pano",
+  "Herkes bu panoda.": "Everyone is on this board.",
+  "Bildirimler kapalı · izin ver": "Notifications are off · allow",
+  "Biri bu panoya bir şey eklediğinde bana haber ver": "Notify me when someone adds something to this board",
+  "Bu pano silinsin mi?": "Delete this board?",
+  "Her üye bulut erişimini kaybeder. Asıl REAL kartları kalır.": "Every member loses cloud access. The original REAL cards stay.",
+  "{0} panodan çıkarılsın mı?": "Remove {0} from the board?",
+  "Bu panoyu artık göremez. İstersen sonra yeniden davet edebilirsin.": "They will no longer see this board. You can invite them again later.",
+  "Kişileri davet etmeden önce bu panoyu eşitle.": "Sync this board before inviting people.",
+  "Davet gönderilemedi. İnternet bağlantını kontrol et.": "Could not send the invite. Check your internet connection.",
+  "Davet gönderildi": "Invite sent"
 }

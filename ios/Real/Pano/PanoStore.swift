@@ -134,6 +134,8 @@ final class PanoStore {
     private(set) var members: [String: [String]] = [:]
     /// The same people with their uids and roles, for the board's Kişiler sheet (Çıkar, Şikayet et, Engelle).
     private(set) var roster: [String: [PanoMember]] = [:]
+    /// The owner's invites that have not been taken yet (server "pending"), shown as "Davet edildi" in Kişiler.
+    private(set) var invited: [String: [PanoMember]] = [:]
     var viewports: [String: BoardViewport] = [:]
     private(set) var queue: [PanoMutation] = []
     private(set) var cursors: [String: Int64] = [:]
@@ -580,6 +582,15 @@ final class PanoStore {
         }
         members = names
         roster = people
+        var waiting: [String: [PanoMember]] = [:]
+        for (id, list) in r["pending"] as? [String: [[String: Any]]] ?? [:] where allowed.contains(id) {
+            waiting[id] = list.map { m in
+                let name = (m["name"] as? String) ?? ""
+                return PanoMember(uid: (m["uid"] as? String) ?? "invite:\(name)", name: name, role: "INVITED",
+                                  pictureVersion: (m["pictureVersion"] as? NSNumber)?.int64Value)
+            }
+        }
+        invited = waiting
         invites = (r["invites"] as? [[String: Any]] ?? []).compactMap { row in
             guard let id = row["id"] as? String, let title = row["title"] as? String else { return nil }
             return PanoInvite(id: id, title: title, ownerName: (row["owner_name"] as? String) ?? "REAL",

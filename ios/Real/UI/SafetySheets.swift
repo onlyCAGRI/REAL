@@ -260,6 +260,7 @@ struct PanoMembersSheet: View {
         // Until the board list has been read with uids, the board shows at least this account.
         let people = pano.roster[board.id].flatMap { $0.isEmpty ? nil : $0 }
             ?? me.map { [PanoMember(uid: $0, name: RealAuth.shared.account?.displayName ?? "", role: board.role)] } ?? []
+        let waiting = isOwner ? (pano.invited[board.id] ?? []).filter { w in !people.contains { $0.uid == w.uid } } : []
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text(t("Kişiler")).font(RealFont.inter(28, .medium)).kerning(-0.9).foregroundStyle(safetyInk)
@@ -268,6 +269,11 @@ struct PanoMembersSheet: View {
                     ForEach(Array(people.enumerated()), id: \.element.uid) { index, m in
                         if index > 0 { divider(leading: 66) }
                         row(m)
+                    }
+                    // Invited, not joined yet: the owner sees who the invite went to.
+                    ForEach(waiting) { m in
+                        divider(leading: 66)
+                        invitedRow(m)
                     }
                 }
                 .background(group)
@@ -337,7 +343,8 @@ struct PanoMembersSheet: View {
     @ViewBuilder
     private func inviteSection(_ people: [PanoMember]) -> some View {
         let blocked = Set(connections.blocked.map(\.uid))
-        let candidates = connections.people.filter { p in !blocked.contains(p.uid) && !people.contains { $0.uid == p.uid } }
+        let invitedUids = Set((pano.invited[board.id] ?? []).map(\.uid))
+        let candidates = connections.people.filter { p in !blocked.contains(p.uid) && !people.contains { $0.uid == p.uid } && !invitedUids.contains(p.uid) }
         sectionTitle(t("Davet et"))
         VStack(spacing: 0) {
             if candidates.isEmpty {
@@ -394,6 +401,8 @@ struct PanoMembersSheet: View {
             case .sent:
                 picked = []
                 RealToast.shared.show(t("Davet gönderildi"))
+                // The invited people move to the list as "Davet edildi".
+                pano.requestSync(delay: 0)
             case .unsent:
                 inviteError = t("Kişileri davet etmeden önce bu panoyu eşitle.")
             case .failed:
@@ -529,6 +538,18 @@ struct PanoMembersSheet: View {
                                             message: t("{0} senin panolarından çıkar, sana kart gönderemez, seni panoya çağıramaz. İçerikleri sana gösterilmez.", m.name))
                 })
             }
+        }
+        .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 10)
+    }
+
+    private func invitedRow(_ m: PanoMember) -> some View {
+        HStack(spacing: 12) {
+            ConnectionAvatar(name: m.name, key: m.uid, size: 40, pictureVersion: m.pictureVersion).opacity(0.55)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(m.name.isEmpty ? t("REAL kullanıcısı") : m.name).font(RealFont.inter(16)).foregroundStyle(safetyInk.opacity(0.7)).lineLimit(1)
+                Text(t("Davet edildi")).font(RealFont.inter(12.5)).foregroundStyle(Color(argb: 0xFF91B9FF))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 10)
     }

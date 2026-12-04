@@ -38,6 +38,10 @@ final class RealTips {
     private static func seenKey(_ key: String) -> String { "real_tips_seen2:\(key)" }
 
     private(set) var shown: Shown?
+    /// The landing (RealTips.kt's entrance) is driven from here, not from the tip view's own task: that task did not
+    /// start in the tip's window, so the card stayed half-landed (and, hidden until landed, invisible).
+    private(set) var landed = true
+    private(set) var shine: CGFloat = 1
     private(set) var closing = false
     /// Every tap shows its tip (development). Off: each tip once.
     private(set) var alwaysOn = RealBuild.developerTools && UserDefaults.standard.bool(forKey: alwaysOnKey)
@@ -81,6 +85,17 @@ final class RealTips {
         guard RealTipWindow.show() else {
             shown = nil
             return false
+        }
+        if UIAccessibility.isReduceMotionEnabled {
+            landed = true; shine = 1
+        } else {
+            landed = false; shine = 0
+            let landing = token
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                guard let self, self.token == landing else { return }
+                withAnimation(.spring(response: 0.55, dampingFraction: 0.62)) { self.landed = true }
+                withAnimation(.linear(duration: 1)) { self.shine = 1 }
+            }
         }
         UserDefaults.standard.set(true, forKey: Self.seenKey(key))
         return true
@@ -136,8 +151,6 @@ private enum RealTipWindow {
 private struct RealTipHost: View {
     private var tips: RealTips { RealTips.shared }
     private let reduceMotion = UIAccessibility.isReduceMotionEnabled
-    @State private var landed = false
-    @State private var shine: CGFloat = 0
     @State private var tipHeight: CGFloat = 0
 
     var body: some View {
@@ -152,19 +165,11 @@ private struct RealTipHost: View {
                         .padding(.horizontal, 12)
                         .offset(y: placement(current, screen: geo.size.height))
                         // RealTips.kt's entrance: fades in, grows from 86 % with a soft bounce and rises from half its
-                        // height; it leaves shrinking to 94 % and sinking a little. Hidden until it is measured.
-                        .opacity(tipHeight == 0 || tips.closing || !landed ? 0 : 1)
-                        .scaleEffect(reduceMotion ? 1 : tips.closing ? 0.94 : landed ? 1 : 0.86)
-                        .offset(y: reduceMotion ? 0 : tips.closing ? tipHeight / 5 : landed ? 0 : tipHeight / 2)
+                        // height; it leaves shrinking to 94 % and sinking a little.
+                        .opacity(tips.closing || !tips.landed ? 0 : 1)
+                        .scaleEffect(tips.closing ? 0.94 : tips.landed ? 1 : 0.86)
+                        .offset(y: tips.closing ? tipHeight / 5 : tips.landed ? 0 : (tipHeight > 0 ? tipHeight : 180) / 2)
                         .animation(.easeOut(duration: 0.17), value: tips.closing)
-                        .task(id: current.token) {
-                            landed = false
-                            shine = 0
-                            // Wait for the card's height, so it rises from the right place.
-                            for _ in 0..<20 where tipHeight == 0 { try? await Task.sleep(for: .milliseconds(16)) }
-                            withAnimation(reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.55, dampingFraction: 0.62)) { landed = true }
-                            if !reduceMotion { withAnimation(.linear(duration: 1)) { shine = 1 } }
-                        }
                 }
             }
         }
@@ -212,7 +217,7 @@ private struct RealTipHost: View {
                 let band = box.size.width * 0.6
                 LinearGradient(colors: [.clear, Color(argb: 0xB33D7BFF), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
                     .frame(width: band * 2)
-                    .offset(x: -band * 2 + (box.size.width + band * 2) * shine)
+                    .offset(x: -band * 2 + (box.size.width + band * 2) * tips.shine)
             }
             .allowsHitTesting(false)
         }
