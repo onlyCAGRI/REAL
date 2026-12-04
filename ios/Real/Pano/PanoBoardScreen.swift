@@ -83,6 +83,8 @@ struct PanoBoardScreen: View {
         .onDisappear {
             pano.viewports[boardId] = viewport; pano.save(); PanoSeen.shared.mark(board: boardId, items: pano.items(of: boardId))
             if PanoStore.openBoard == boardId { PanoStore.openBoard = nil }
+            // Leaving the board sends what is still waiting at once.
+            if !pano.queue.isEmpty { pano.requestSync(delay: 0) }
         }
         // While the board is open, what others add shows up by itself (Android reads every 15 s too).
         .task {

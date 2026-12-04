@@ -411,7 +411,7 @@ struct HomeView: View {
             if now.contains(where: { if case .detail = $0 { return false } else { return true } }) { completedShown = 3 }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { completedShown = 3 }
+            if phase == .background { completedShown = 3; pano.syncBeforeBackground() }
             // Profile picture for connected people (only uploads when it, or the photo-sharing switch, changed).
             if phase == .active { Task { await ProfilePictures.push() } }
             // Boards changed while REAL was away: the red dot and "yeni" are there when home comes back.

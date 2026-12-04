@@ -144,6 +144,8 @@ final class PanoStore {
     @ObservationIgnored private let fileURL: URL
     @ObservationIgnored private let persist: Bool
     @ObservationIgnored private var pendingSync: Task<Void, Never>?
+    /// An edit asked for a sync while one was running: one more round right after, so it does not wait 15 s.
+    @ObservationIgnored private var syncAgain = false
     /// Card blocks need the card in this account's cloud copy first (RealCloudSync), so the stores are kept here.
     @ObservationIgnored weak var reminders: ReminderStore?
     @ObservationIgnored weak var life: LifeStore?
@@ -353,12 +355,29 @@ final class PanoStore {
         }
     }
 
+    /// REAL goes to the background: what is still waiting goes up now, with the time iOS gives a closing app.
+    @MainActor
+    func syncBeforeBackground() {
+        guard persist, !queue.isEmpty, RealAuth.shared.account != nil else { return }
+        pendingSync?.cancel()
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = UIApplication.shared.beginBackgroundTask(withName: "pano-sync") { UIApplication.shared.endBackgroundTask(task) }
+        Task { @MainActor in
+            await self.sync()
+            UIApplication.shared.endBackgroundTask(task)
+        }
+    }
+
     /// Sends the queue, then reads the board list and every board's changes since the last read.
     @MainActor
     func sync() async {
-        guard persist, !AppMode.isDemo, !syncing, RealAuth.shared.account != nil else { return }
+        guard persist, !AppMode.isDemo, RealAuth.shared.account != nil else { return }
+        if syncing { syncAgain = true; return }
         syncing = true
-        defer { syncing = false; save() }
+        defer {
+            syncing = false; save()
+            if syncAgain { syncAgain = false; requestSync(delay: 0) }
+        }
         do {
             try await migrateLocalBoards()
             try await flush()
