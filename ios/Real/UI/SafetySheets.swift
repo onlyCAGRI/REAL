@@ -457,7 +457,7 @@ struct PanoMembersSheet: View {
     private func row(_ m: PanoMember) -> some View {
         let isMe = m.uid == me
         return HStack(spacing: 12) {
-            ConnectionAvatar(name: m.name, key: m.uid, size: 40)
+            ConnectionAvatar(name: m.name, key: m.uid, size: 40, pictureVersion: m.pictureVersion)
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.name.isEmpty ? t("REAL kullanıcısı") : m.name).font(RealFont.inter(16)).foregroundStyle(safetyInk).lineLimit(1)
                 Text(isMe ? "\(m.role == "OWNER" ? t("Sahibi") : t("Üye")) · \(t("sen"))" : (m.role == "OWNER" ? t("Sahibi") : t("Üye")))

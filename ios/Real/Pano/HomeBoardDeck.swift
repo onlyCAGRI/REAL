@@ -345,6 +345,7 @@ struct PanoCreateSheet: View {
     @State private var shared = false
     @State private var saving = false
     @State private var error: String?
+    @State private var confirmDelete = false
     @FocusState private var nameFocused: Bool
 
     private static let blue = Color(argb: 0xFF2C5696)
@@ -390,6 +391,13 @@ struct PanoCreateSheet: View {
                             }
                             .padding(.horizontal, 16).frame(minHeight: 52)
                         }
+                        // Long-press → Panoyu düzenle also deletes, like the Kişiler sheet.
+                        Button { confirmDelete = true } label: {
+                            Text(t("Panoyu sil")).font(RealFont.inter(15, .medium)).foregroundStyle(Color(argb: 0xFFFF6B5E))
+                                .frame(maxWidth: .infinity).frame(height: 50)
+                                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white.opacity(0.06)))
+                        }
+                        .buttonStyle(.plain).disabled(saving)
                     } else {
                         section(t("PAYLAŞIM"), footer: t("Açıkken pano bulutta durur ve kişi davet edebilirsin.")) {
                             Button { withAnimation(.easeOut(duration: 0.18)) { shared.toggle() } } label: {
@@ -411,6 +419,15 @@ struct PanoCreateSheet: View {
         .presentationBackground(.ultraThinMaterial)
         .presentationCornerRadius(32)
         .presentationDetents([.large])
+        .realOverlay(isPresented: $confirmDelete) {
+            ConfirmSheet(title: t("Bu pano silinsin mi?"),
+                         message: t("Her üye bulut erişimini kaybeder. Asıl REAL kartları kalır."),
+                         confirmLabel: t("Panoyu sil"), onDismiss: { confirmDelete = false }) {
+                confirmDelete = false
+                if let editing { pano.deleteBoard(editing.id) }
+                dismiss()
+            }
+        }
         .onAppear {
             colorIndex = min(max(initialColor, 0), PanoColors.palette.count - 1)
             if let editing {

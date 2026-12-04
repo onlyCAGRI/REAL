@@ -107,6 +107,8 @@ struct PanoMember: Codable, Hashable, Identifiable {
     let uid: String
     let name: String
     let role: String
+    /// The person's profile picture version (nil: initials only).
+    var pictureVersion: Int64? = nil
     var id: String { uid }
 }
 
@@ -547,7 +549,8 @@ final class PanoStore {
         for (id, list) in r["members"] as? [String: [[String: Any]]] ?? [:] where allowed.contains(id) {
             names[id] = list.compactMap { $0["name"] as? String }
             people[id] = list.compactMap { m in
-                (m["uid"] as? String).map { PanoMember(uid: $0, name: (m["name"] as? String) ?? "", role: (m["role"] as? String) ?? "MEMBER") }
+                (m["uid"] as? String).map { PanoMember(uid: $0, name: (m["name"] as? String) ?? "", role: (m["role"] as? String) ?? "MEMBER",
+                                                       pictureVersion: (m["pictureVersion"] as? NSNumber)?.int64Value) }
             }
         }
         members = names

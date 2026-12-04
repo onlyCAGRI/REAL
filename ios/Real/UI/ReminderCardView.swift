@@ -299,8 +299,11 @@ struct ReminderCardView: View {
                         date
                     }
                 } else if dated, let day = reminder.plannedDateEpochDay {
+                    // A planned day that has passed is late like a passed alert (red, as on Android).
+                    let late = day < Calendar.real.epochDay(ofMillis: .now) && reminder.quick24HourUntilAt == nil
                     Text(RealDates.planned(day))
-                        .foregroundStyle(useDark ? Color(argb: 0xFF1E3A8A) : RealColors.accentBlue).lineLimit(1).layoutPriority(1)
+                        .foregroundStyle(useDark ? Color(argb: late ? 0xFFC53030 : 0xFF1E3A8A) : (late ? RealColors.overdue : RealColors.accentBlue))
+                        .lineLimit(1).layoutPriority(1)
                 }
                 if let trigger {
                     PlaceTriggerGlyph(onExit: trigger.onExit).frame(width: 12, height: 12)

@@ -159,6 +159,9 @@ final class SharedCategorySync {
         for (key, voice) in [("attachments", false), ("voiceRecordings", true)] {
             guard var rows = p[key] as? [[String: Any]] else { continue }
             for i in rows.indices {
+                // The server strips file paths from shared cards; a text snippet has no file, and ReminderAttachment
+                // needs the key, so it gets an empty one (else the whole card could not be read).
+                if rows[i]["localPath"] == nil { rows[i]["localPath"] = "" }
                 guard let blob = rows[i]["blobId"] as? String else { continue }
                 if let name = known[blob], FileManager.default.fileExists(atPath: AttachmentStorage.directory.appendingPathComponent(name).path) {
                     rows[i]["localPath"] = name
@@ -318,6 +321,9 @@ final class SharedCategorySync {
         // Pull.
         while true {
             let page = try await json("shared/\(sharedId)/cards?cursor=\(st.cursor)")
+            // One card that cannot be read (a file that does not download, a field this version does not know) no
+            // longer stops the whole pull: the others still arrive, and the page is read again next time for it.
+            var failed = false
             for card in (page["cards"] as? [[String: Any]]) ?? [] {
                 guard let cardId = card["id"] as? String else { continue }
                 let revision = (card["revision"] as? NSNumber)?.intValue ?? 1
@@ -334,7 +340,14 @@ final class SharedCategorySync {
                 }
                 if current != nil, let entry, entry.revision == revision { continue }
                 if !readOnly, let current, let entry, await hashOf(current, &st, sharedId: sharedId) != entry.hash { continue }
-                guard let item = try await incoming(card, localId: current?.id ?? localId, categoryId: category.id, existing: current, &st, sharedId: sharedId) else { continue }
+                let incomingItem: ReminderItem?
+                do {
+                    incomingItem = try await incoming(card, localId: current?.id ?? localId, categoryId: category.id, existing: current, &st, sharedId: sharedId)
+                } catch {
+                    print("[shared] card \(cardId) not taken: \(error)")
+                    failed = true; continue
+                }
+                guard let item = incomingItem else { continue }
                 store.putFromSync(item)
                 // Someone else's new card: "yeni" at home and in the category (iOS got the banner from the push).
                 if current == nil, entry == nil, !firstPull, (card["authorUid"] as? String) != uid {
@@ -343,9 +356,9 @@ final class SharedCategorySync {
                 let freshHash = await hashOf(item, &st, sharedId: sharedId) ?? ""
                 st.cards[cardId] = .init(localId: item.id, revision: revision, hash: freshHash)
             }
-            st.cursor = (page["cursor"] as? NSNumber)?.int64Value ?? st.cursor
+            if !failed { st.cursor = (page["cursor"] as? NSNumber)?.int64Value ?? st.cursor }
             save(st, uid, sharedId)
-            if page["hasMore"] as? Bool != true { break }
+            if failed || page["hasMore"] as? Bool != true { break }
         }
         if readOnly { return }
         // Push: new cards, edits, deletions.

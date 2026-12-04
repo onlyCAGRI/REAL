@@ -136,7 +136,7 @@ private enum RealTipWindow {
 private struct RealTipHost: View {
     private var tips: RealTips { RealTips.shared }
     private let reduceMotion = UIAccessibility.isReduceMotionEnabled
-    @State private var appeared = false
+    @State private var landed = false
     @State private var shine: CGFloat = 0
     @State private var tipHeight: CGFloat = 0
 
@@ -147,20 +147,22 @@ private struct RealTipHost: View {
                 Color.black.opacity(0.001).onTapGesture { tips.gotIt() }
                 if let current = tips.shown {
                     card(current)
-                        .frame(width: max(0, geo.size.width - 20))
-                        .padding(.horizontal, 10)
+                        // The screen's width, 12 pt each side.
+                        .frame(width: max(0, geo.size.width - 24))
+                        .padding(.horizontal, 12)
                         .offset(y: placement(current, screen: geo.size.height))
-                        // Always drawn; the landing below only moves it, so a missed start cannot leave a blank screen.
-                        .opacity(tips.closing ? 0 : 1)
-                        .scaleEffect(reduceMotion || appeared && !tips.closing ? 1 : (tips.closing ? 0.96 : 0.92))
-                        .offset(y: reduceMotion || (appeared && !tips.closing) ? 0 : tipHeight / (tips.closing ? 5 : 2))
-                        .animation(tips.closing ? .easeOut(duration: 0.17) : .spring(response: 0.5, dampingFraction: 0.65), value: appeared)
+                        // RealTips.kt's entrance: fades in, grows from 86 % with a soft bounce and rises from half its
+                        // height; it leaves shrinking to 94 % and sinking a little. Hidden until it is measured.
+                        .opacity(tipHeight == 0 || tips.closing || !landed ? 0 : 1)
+                        .scaleEffect(reduceMotion ? 1 : tips.closing ? 0.94 : landed ? 1 : 0.86)
+                        .offset(y: reduceMotion ? 0 : tips.closing ? tipHeight / 5 : landed ? 0 : tipHeight / 2)
                         .animation(.easeOut(duration: 0.17), value: tips.closing)
                         .task(id: current.token) {
-                            appeared = false
+                            landed = false
                             shine = 0
-                            try? await Task.sleep(for: .milliseconds(30))
-                            appeared = true
+                            // Wait for the card's height, so it rises from the right place.
+                            for _ in 0..<20 where tipHeight == 0 { try? await Task.sleep(for: .milliseconds(16)) }
+                            withAnimation(reduceMotion ? .easeOut(duration: 0.16) : .spring(response: 0.55, dampingFraction: 0.62)) { landed = true }
                             if !reduceMotion { withAnimation(.linear(duration: 1)) { shine = 1 } }
                         }
                 }
