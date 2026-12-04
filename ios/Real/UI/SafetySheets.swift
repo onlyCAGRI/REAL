@@ -275,6 +275,7 @@ struct PanoMembersSheet: View {
 
                 if isOwner && me != nil { inviteSection(people) }
                 if current.shared || people.count > 1 { notifySection }
+                backgroundSection
 
                 Button { ending = isOwner ? .delete : .leave } label: {
                     Text(isOwner ? t("Panoyu sil") : t("Panodan ayrıl")).font(RealFont.inter(15, .medium)).foregroundStyle(safetyRed)
@@ -400,6 +401,52 @@ struct PanoMembersSheet: View {
             }
             inviting = false
         }
+    }
+
+    // MARK: Arka plan (Android BoardLookSelector, only dotted or plain black)
+
+    @ViewBuilder
+    private var backgroundSection: some View {
+        sectionTitle(t("Arka plan"))
+        HStack(spacing: 10) {
+            lookTile(plain: false, label: t("Noktalı"))
+            lookTile(plain: true, label: t("Sade"))
+        }
+        .padding(12)
+        .background(group)
+    }
+
+    private func lookTile(plain: Bool, label: String) -> some View {
+        let on = pano.plainBoards.contains(board.id) == plain
+        return Button { pano.setPlain(board.id, plain) } label: {
+            VStack(spacing: 6) {
+                Canvas { ctx, size in
+                    ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black))
+                    guard !plain else { return }
+                    let step: CGFloat = 10
+                    var x = step / 2
+                    while x < size.width {
+                        var y = step / 2
+                        while y < size.height {
+                            ctx.fill(Path(ellipseIn: CGRect(x: x - 1.2, y: y - 1.2, width: 2.4, height: 2.4)), with: .color(.white.opacity(0.22)))
+                            y += step
+                        }
+                        x += step
+                    }
+                }
+                .frame(height: 54)
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                Text(label).font(RealFont.inter(12, on ? .semibold : .regular)).foregroundStyle(on ? .white : Color(argb: 0xFF9A9AA2))
+                    .padding(.bottom, 2)
+            }
+            .padding(6)
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(on ? Color.white.opacity(0.75) : Color.white.opacity(0.12), lineWidth: on ? 1.5 : 0.8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     // MARK: Bildirimler

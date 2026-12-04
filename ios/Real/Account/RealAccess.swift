@@ -174,7 +174,8 @@ struct ProAccessHost: View {
                             onPrimary: prompt.pro ? close : openPro, onSecondary: prompt.pro ? openPro : close, onDismiss: close)
         } else {
             let copy = Self.copy(prompt.feature)
-            PermissionSheet(title: copy.0, description: copy.1, primaryLabel: t("REAL Pro'yu gör"), secondaryLabel: t("Şimdi değil"), glyph: .star,
+            PermissionSheet(title: copy.0, description: copy.1, primaryLabel: t("REAL Pro'yu gör"), secondaryLabel: t("Şimdi değil"), glyph: nil,
+                            extra: AnyView(ProLockPreview(feature: prompt.feature)),
                             onPrimary: openPro, onSecondary: close, onDismiss: close)
         }
     }
@@ -392,5 +393,59 @@ struct RealProScreen: View {
         }
         .presentationDetents([.large])
         .presentationBackground(Color(argb: 0xFF111113))
+    }
+}
+
+/// ProLockSheet.kt LockPreview: a small picture of what the locked feature does, under its description.
+struct ProLockPreview: View {
+    let feature: RealFeature
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            switch feature {
+            case .voiceAi:
+                line(t("“Cuma akşam yediden sonra dişçiyi ara, bir de faturayı hatırlat”"), muted: true)
+                line(t("2 kart · Cuma 19:00"))
+            case .moodAi:
+                line(t("Kısa bir yürüyüş"))
+                line(t("Sakin bir albüm · Erken yatmak"), muted: true)
+            case .mediaDiscovery, .gameDiscovery, .musicDiscovery:
+                HStack(spacing: 8) {
+                    ForEach([0xFF2D3A55, 0xFF47324F, 0xFF2F4A42] as [UInt32], id: \.self) { tone in
+                        RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(argb: tone))
+                            .frame(height: 72)
+                            .overlay(ActionIcon(feature == .musicDiscovery ? .music : .video, color: .white.opacity(0.7), size: 22))
+                    }
+                }
+            case .plannerGoals:
+                line(t("Kitap bitir"))
+                GeometryReader { g in
+                    Capsule().fill(.white.opacity(0.12))
+                        .overlay(alignment: .leading) { Capsule().fill(Color(argb: 0xFF91B9FF)).frame(width: g.size.width * 0.6) }
+                }
+                .frame(height: 6)
+            case .cardColors:
+                HStack(spacing: 8) {
+                    ForEach(freeCardColors.sorted(), id: \.self) { i in
+                        if i < reminderColorChoices.count { Circle().fill(reminderColorChoices[i].color).frame(width: 26, height: 26) }
+                    }
+                }
+            case .categoryGradients:
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(argb: 0xFF534AB7), Color(argb: 0xFFD4537E)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(height: 52)
+                    .overlay(alignment: .leading) {
+                        Text(t("Yolculuklar")).font(RealFont.inter(15, .medium)).foregroundStyle(.white).padding(.leading, 14)
+                    }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white.opacity(0.07)))
+    }
+
+    private func line(_ text: String, muted: Bool = false) -> some View {
+        Text(text).font(RealFont.inter(14)).foregroundStyle(muted ? Color(argb: 0xFF9A9AA3) : Color(argb: 0xFFF3F1F4))
+            .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
     }
 }

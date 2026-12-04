@@ -99,7 +99,10 @@ struct PermissionSheet: View {
     let description: String
     var primaryLabel = t("İzin ver")
     var secondaryLabel = t("Daha sonra")
-    var glyph: ActionGlyph = .pin
+    /// nil: no hero (Pro lock sheets show [extra] instead, like Android's glyph = null).
+    var glyph: ActionGlyph? = .pin
+    /// Below the description: a small preview of what is locked (ProLockSheet.kt LockPreview).
+    var extra: AnyView? = nil
     let onPrimary: () -> Void
     let onSecondary: () -> Void
     /// Scrim tap; set when the secondary button is a real choice, not "later".
@@ -115,13 +118,18 @@ struct PermissionSheet: View {
             VStack(spacing: 0) {
                 Capsule().fill(.white.opacity(0.22)).frame(width: 38, height: 4)
                 Color.clear.frame(height: 18)
-                PermissionHero(glyph: glyph).stagger(entered, 0)
-                Color.clear.frame(height: 6)
+                if let glyph {
+                    PermissionHero(glyph: glyph).stagger(entered, 0)
+                    Color.clear.frame(height: 6)
+                } else {
+                    Color.clear.frame(height: 10)
+                }
                 Text(t(title)).font(RealFont.inter(28, .medium)).kerning(-0.9).foregroundStyle(Color(argb: 0xFFF3F1F4))
                     .multilineTextAlignment(.center).frame(maxWidth: .infinity).stagger(entered, 0.08)
                 Color.clear.frame(height: 12)
                 Text(t(description)).font(RealFont.inter(16)).foregroundStyle(Color(argb: 0xFF9B9BA4)).lineSpacing(4)
                     .multilineTextAlignment(.center).padding(.horizontal, 6).frame(maxWidth: .infinity).stagger(entered, 0.15)
+                if let extra { extra.padding(.top, 18).stagger(entered, 0.18) }
                 Color.clear.frame(height: 30)
                 Button { close(onPrimary) } label: {
                     Text(t(primaryLabel)).font(RealFont.inter(15, .semibold)).foregroundStyle(.black)

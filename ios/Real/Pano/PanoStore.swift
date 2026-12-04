@@ -123,6 +123,12 @@ final class PanoStore {
     private(set) var invites: [PanoInvite] = []
     /// Boards whose push is on (server keeps it; on by default for owners and new members).
     private(set) var notifyBoards: Set<String> = []
+    /// Arka plan per board on this iPhone: boards listed here are plain black, the rest dotted (the default).
+    private(set) var plainBoards: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "real_pano_plain_boards") ?? [])
+    func setPlain(_ boardId: String, _ plain: Bool) {
+        if plain { plainBoards.insert(boardId) } else { plainBoards.remove(boardId) }
+        UserDefaults.standard.set(Array(plainBoards), forKey: "real_pano_plain_boards")
+    }
     private(set) var items: [String: [PanoItem]] = [:]
     /// Everyone on a board, owner first (server "members"); the home deck shows their initials.
     private(set) var members: [String: [String]] = [:]

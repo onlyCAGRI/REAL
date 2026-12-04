@@ -39,7 +39,11 @@ struct PanoBoardScreen: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                PanoDotGrid(viewport: viewport).ignoresSafeArea()
+                if pano.plainBoards.contains(boardId) {
+                    Color.black.ignoresSafeArea()
+                } else {
+                    PanoDotGrid(viewport: viewport).ignoresSafeArea()
+                }
                 ForEach(pano.items(of: boardId)) { item in
                     block(item)
                 }
@@ -266,7 +270,8 @@ struct PanoBoardScreen: View {
                         .frame(width: 40, height: 40).liquidGlass(Circle(), role: .chrome)
                 }
                 .accessibilityLabel(t("Düzenle"))
-                if board?.shared == true || (pano.members[boardId]?.count ?? 0) > 1 {
+                // Only with someone else on the board: alone, nobody can add anything to be told about.
+                if (pano.members[boardId]?.count ?? 0) > 1 {
                     Button { toggleNotify() } label: {
                         RealSymbol(notifyOn ? "bell" : "bell.slash", size: 17).foregroundStyle(notifyOn ? Color.white : Color.white.opacity(0.55))
                             .frame(width: 40, height: 40).liquidGlass(Circle(), role: .chrome)
