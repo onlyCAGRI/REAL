@@ -405,6 +405,13 @@ struct MusicDiscoveryScreen: View {
 
     private func fetch() {
         guard !loading else { return }
+        // The swipe deck is Pro, like film and game discovery (some songs come straight from iTunes, so the
+        // server's check alone would not cover it).
+        ProAccess.shared.perform(.musicDiscovery) { startFetch() }
+    }
+
+    private func startFetch() {
+        guard !loading else { return }
         loading = true; error = nil
         Task {
             do { try await music.fetch(selection); withAnimation(.easeOut(duration: 0.3)) { deck = true } }

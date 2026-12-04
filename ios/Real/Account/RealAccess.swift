@@ -3,6 +3,7 @@ import SwiftUI
 /// Stable wire keys shared with the worker and Android's RealFeature. Not UI labels.
 enum RealFeature: String {
     case voiceAi = "voice.ai", moodAi = "mood.ai", mediaDiscovery = "discover.media", gameDiscovery = "discover.games"
+    case musicDiscovery = "discover.music"
     case plannerGoals = "planner.goals", cardColors = "card.colors", categoryGradients = "category.gradients"
 }
 
@@ -97,6 +98,7 @@ final class ProAccess {
         case "/api/mood-suggestions": return .moodAi
         case "/api/media-recommendations": return .mediaDiscovery
         case "/api/game-recommendations": return .gameDiscovery
+        case "/api/music-discover": return .musicDiscovery
         default: return nil
         }
     }
@@ -193,6 +195,7 @@ struct ProAccessHost: View {
         case .moodAi: return (t("Haline göre öneriler"), t("Mood kaydı ücretsiz. Ona göre kişisel öneri AI ile gelir."))
         case .mediaDiscovery: return (t("Sana göre film ve dizi"), t("Arama ve eklemek ücretsiz. Zevkine göre öneriyi AI hazırlar."))
         case .gameDiscovery: return (t("Sana göre oyun"), t("Arama ve eklemek ücretsiz. Zevkine göre öneriyi AI hazırlar."))
+        case .musicDiscovery: return (t("Sana göre müzik"), t("Arama ve eklemek ücretsiz. Kaydırarak keşfetmek Pro ile."))
         case .plannerGoals: return (t("Bir hedef daha"), t("Her kategoride bir aktif hedef ücretsiz. Daha fazlası Pro ile. Mevcut hedeflerin aynen kalır."))
         case .cardColors: return (t("Kartın senin rengin olsun"), t("8 temel renk ücretsiz. Tüm palet ve geçişli renkler Pro ile açılır."))
         case .categoryGradients: return (t("Kategorilerine geçiş rengi"), t("Düz renkler ücretsiz. Geçişli renkler Pro ile açılır."))

@@ -140,6 +140,8 @@ struct CardShareSheet: View {
     @State private var message: String?
     @State private var isError = false
     @State private var sent: Set<String> = []
+    /// The person being sent to right now: the paper plane flies while it goes, the check lands once it is through.
+    @State private var sending: String?
     @State private var glow: Double = 0
     private enum Section { case person, link }
     @State private var open: Section?
@@ -373,11 +375,12 @@ struct CardShareSheet: View {
                         ConnectionAvatar(name: p.name, key: p.uid, size: 32, pictureVersion: p.pictureVersion)
                         Text(p.name).font(RealFont.inter(15)).foregroundStyle(ink).lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        if sent.contains(p.uid) {
-                            Image(systemName: "checkmark.circle.fill").font(.system(size: 22))
-                                .foregroundStyle(Color(argb: 0xFFE4E8DC))
+                        if sent.contains(p.uid) || sending == p.uid {
+                            // SendCheckMark as on Android's people picker.
+                            SendCheckMark(done: sent.contains(p.uid))
+                                .frame(width: 36, height: 36)
                                 .transition(.scale.combined(with: .opacity))
-                                .accessibilityLabel(t("Gönderildi"))
+                                .accessibilityLabel(sent.contains(p.uid) ? t("Gönderildi") : t("Gönder"))
                         } else {
                             Button(t("Gönder")) { send(to: p.uid) }
                                 .font(RealFont.inter(13, .semibold)).foregroundStyle(.black)
@@ -498,10 +501,12 @@ struct CardShareSheet: View {
     }
 
     private func send(to uid: String) {
+        withAnimation(.spring(duration: 0.3)) { sending = uid }
         run {
+            defer { if sending == uid { withAnimation(.spring(duration: 0.3)) { sending = nil } } }
             let l = try await ensureLink()
             try await CardShareClient.sendToConnection(l.id, uid: uid)
-            withAnimation(.spring(duration: 0.3)) { _ = sent.insert(uid) }
+            _ = sent.insert(uid)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             withAnimation(.easeOut(duration: 0.32)) { glow = 1 }
             Task { @MainActor in

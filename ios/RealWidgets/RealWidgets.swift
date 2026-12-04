@@ -66,7 +66,14 @@ struct CardsWidgetView: View {
             VStack(alignment: .leading, spacing: 0) {
                 header(open: open, small: small)
                     .padding(.bottom, large ? 8 : 4)
-                if let hero = cards.first {
+                if small, !cards.isEmpty {
+                    // Small: no "Sıradaki" hero, only ticked lines (a tick completes the card and it leaves).
+                    let rows = max(1, Int((geo.size.height - 2 * pad - 34) / 27))
+                    ForEach(cards.prefix(rows)) {
+                        ListRow(card: $0, entry: entry, theme: .plain, showCategory: true, dated: false, height: 27)
+                    }
+                    Spacer(minLength: 0)
+                } else if let hero = cards.first {
                     let rowHeight: CGFloat = large ? 42 : 27
                     // As many lines as the widget's height holds under the header and the hero.
                     // A hero without a date line is shorter, so one more line fits instead of a gap.

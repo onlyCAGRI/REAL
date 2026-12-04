@@ -75,6 +75,9 @@ final class RealTips {
         token += 1
         closing = false
         shown = Shown(key: key, tip: tip, anchor: "tip:\(key)", token: token, onGotIt: onGotIt)
+        // The keyboard's window sits above every app window: with it up, the tip's lower part (and Anladım) would be
+        // under it and could not be pressed.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         guard RealTipWindow.show() else {
             shown = nil
             return false
@@ -144,8 +147,8 @@ private struct RealTipHost: View {
                 Color.black.opacity(0.001).onTapGesture { tips.gotIt() }
                 if let current = tips.shown {
                     card(current)
-                        .frame(width: max(0, geo.size.width - 32))
-                        .padding(.horizontal, 16)
+                        .frame(width: max(0, geo.size.width - 20))
+                        .padding(.horizontal, 10)
                         .offset(y: placement(current, screen: geo.size.height))
                         // Always drawn; the landing below only moves it, so a missed start cannot leave a blank screen.
                         .opacity(tips.closing ? 0 : 1)
@@ -169,35 +172,37 @@ private struct RealTipHost: View {
     /// Below an anchor in the upper half; just above one in the lower half.
     private func placement(_ current: RealTips.Shown, screen: CGFloat) -> CGFloat {
         let insets = RealTipWindow.window?.safeAreaInsets ?? .zero
-        let top = insets.top + 16
-        let bottom = screen - insets.bottom - 16
+        let top = insets.top + 12
+        let bottom = screen - insets.bottom - 12
+        // Before the card is measured, a likely height keeps it from landing over the dock for a frame.
+        let height = tipHeight > 0 ? tipHeight : 180
         let y: CGFloat
         if let anchor = current.anchor.flatMap({ RealTips.shared.anchors[$0] }) {
-            y = anchor.midY < screen / 2 ? anchor.maxY + 14 : anchor.minY - tipHeight - 14
+            y = anchor.midY < screen / 2 ? anchor.maxY + 12 : anchor.minY - height - 12
         } else {
-            y = bottom - tipHeight - 96
+            y = bottom - height - 96
         }
-        return min(max(y, top), max(bottom - tipHeight, top))
+        return min(max(y, top), max(bottom - height, top))
     }
 
     private func card(_ current: RealTips.Shown) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 7) {
-                Text(t(current.tip.title)).font(RealFont.inter(20, .bold)).foregroundStyle(Color(argb: 0xFF0B0B0D))
-                Text(t(current.tip.body)).font(RealFont.inter(17)).foregroundStyle(Color(argb: 0xFF3A3A42))
-                    .lineSpacing(4)
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(t(current.tip.title)).font(RealFont.inter(18, .bold)).foregroundStyle(Color(argb: 0xFF0B0B0D))
+                Text(t(current.tip.body)).font(RealFont.inter(15)).foregroundStyle(Color(argb: 0xFF3A3A42))
+                    .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button { tips.gotIt() } label: {
-                Text(t("Anladım")).font(RealFont.inter(16, .semibold)).foregroundStyle(.white)
-                    .padding(.horizontal, 20).padding(.vertical, 12)
+                Text(t("Anladım")).font(RealFont.inter(15, .semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 18).padding(.vertical, 10)
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(argb: 0xFF0B0B0D)))
             }
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(20)
+        .padding(16)
         .background(Color(argb: 0xFFF5F5F7))
         // One soft light passes over the card as it lands.
         .overlay {

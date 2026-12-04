@@ -9,7 +9,7 @@ enum WidgetData {
     /// One glass on the widgets (the app's own quick amount).
     static let glassMl = 250
     /// A card ticked on a widget stays, struck through, this long before the next card takes its place.
-    static let doneLingerMs: Int64 = 60_000
+    static let doneLingerMs: Int64 = 3_000
     /// A day picked on the calendar widget (and its day view) goes back to today after this long untouched, or at
     /// midnight.
     static let pickedDayMs: Int64 = 30 * 60_000

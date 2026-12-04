@@ -20,6 +20,8 @@ struct SharedCategorySheet: View {
     @State private var moved = 0
     @State private var newAccess = "full"
     @State private var leaving = false
+    /// "Yeni kartlar": on unless this person turned it off (nil until the account answers).
+    @State private var notifyOn: Bool?
 
     private var current: CustomCategory { store.category(category.id) ?? category }
     private var isOwner: Bool { current.sharedId == nil || current.sharedRole == "owner" }
@@ -56,6 +58,22 @@ struct SharedCategorySheet: View {
                     VStack(spacing: 0) {
                         ForEach(members) { m in memberRow(m) }
                     }
+                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.white.opacity(0.05)))
+                }
+                if current.sharedId != nil, let on = notifyOn {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(t("Yeni kartlar")).font(RealFont.inter(15, .medium)).foregroundStyle(.white)
+                            Text(t("Biri bu kategoriye kart ekleyince bildirim gelsin")).font(RealFont.inter(12)).foregroundStyle(.white.opacity(0.6))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Toggle("", isOn: Binding(get: { on }, set: { next in
+                            act { try await sync.setNotify(current, next); notifyOn = next }
+                        }))
+                        .labelsHidden().tint(Color(argb: 0xFF3B82F6)).disabled(busy)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.white.opacity(0.05)))
                 }
                 if isOwner {
@@ -138,6 +156,7 @@ struct SharedCategorySheet: View {
     private func refresh() async {
         do {
             members = try await sync.members(current)
+            if current.sharedId != nil, notifyOn == nil { notifyOn = try? await sync.notifyOn(current) }
             if isOwner { people = try await sync.connections() }
         } catch { self.error = SharedCategorySync.message(error) }
     }

@@ -483,6 +483,18 @@ final class SharedCategorySync {
         clear(uid, id)
     }
 
+    /// "Yeni kartlar": this person's switch for the category (on unless they turned it off). Muted categories get no
+    /// banner from the server; the card still arrives and shows "yeni" here.
+    func notifyOn(_ category: CustomCategory) async throws -> Bool {
+        guard let id = category.sharedId else { return true }
+        return (try await json("shared/\(id)"))["notify"] as? Bool ?? true
+    }
+
+    func setNotify(_ category: CustomCategory, _ on: Bool) async throws {
+        guard let id = category.sharedId else { return }
+        _ = try await json("shared/\(id)/notify", method: "PUT", body: ["enabled": on])
+    }
+
     func members(_ category: CustomCategory) async throws -> [SharedMember] {
         guard let id = category.sharedId else { return [] }
         let r = try await json("shared/\(id)")
