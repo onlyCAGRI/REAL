@@ -7,6 +7,7 @@ enum RealBoardsRestore {
     struct Summary { let boards: Int; let blocks: Int; let skipped: Int }
 
     static func run(pano: PanoStore) async throws -> Summary {
+        if AppMode.isDemo { throw RealBackend.Failure(status: 403, code: "DEMO_MODE") }
         let listData = try await RealBackend.request("/api/boards/v1/boards")
         guard let list = try JSONSerialization.jsonObject(with: listData) as? [String: Any],
               let rows = list["boards"] as? [[String: Any]] else { throw RealBackend.Failure(status: -1) }

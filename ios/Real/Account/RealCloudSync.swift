@@ -19,6 +19,19 @@ final class RealCloudSync {
     /// Records the account did not take in the last run (SyncManagementPanel's issues). The others still went up;
     /// these are tried again on every run and nothing is removed from this iPhone.
     private(set) var issues: [Issue] = []
+    /// Deletions the mass-delete check held back in the last run (0: none). They wait until the person allows them.
+    private(set) var heldDeletions = 0
+    /// Edits sent for records another device had deleted: the deletion stood. Hesapları yönet → Eşitleme shows them once.
+    private(set) var deletedElsewhere: [String] = UserDefaults.standard.stringArray(forKey: RealCloudSync.deletedElsewhereKey) ?? []
+    private static let deletedElsewhereKey = "real_cloud_deleted_elsewhere_v1"
+    /// A card came back under a new id (its restore had expired): it goes up on another run right after this one.
+    private var runAgain = false
+    /// Set by "Silmeye izin ver": the next run sends the deletions the mass-delete check held.
+    private var allowMassDeleteOnce = false
+    #if DEBUG
+    /// Debug account seed only: the next run also removes category descriptions whose category is gone.
+    private var purgeOrphanDescriptionsOnce = false
+    #endif
 
     struct Issue: Identifiable, Equatable {
         let id: String       // "KIND/key"
@@ -30,7 +43,7 @@ final class RealCloudSync {
 
     /// Runs a sync shortly (edits in a row collapse into one).
     func request(_ store: ReminderStore, _ life: LifeStore, delay: Double = 2) {
-        guard RealAuth.shared.account != nil else { return }
+        guard !AppMode.isDemo, RealAuth.shared.account != nil else { return }
         pending?.cancel()
         pending = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
@@ -131,7 +144,7 @@ final class RealCloudSync {
     }
 
     func run(_ store: ReminderStore, _ life: LifeStore) async {
-        guard !running, RealAuth.shared.account != nil, !paused else { return }
+        guard !AppMode.isDemo, !running, RealAuth.shared.account != nil, !paused else { return }
         running = true
         defer { running = false }
         var st = loadState()
@@ -146,8 +159,65 @@ final class RealCloudSync {
             saveState(st)
             lastError = Self.describe(error)
         }
+        if runAgain { runAgain = false; request(store, life, delay: 0.5) }
+        // A permission to delete is for this run only, even when it stopped before the push.
+        allowMassDeleteOnce = false
+        #if DEBUG
+        purgeOrphanDescriptionsOnce = false
+        #endif
         publishConflicts(st, store)
     }
+
+    /// "Silmeye izin ver": sends the deletions the mass-delete check held, then syncs as usual.
+    func allowHeldDeletions(_ store: ReminderStore, _ life: LifeStore) async {
+        while running { try? await Task.sleep(for: .milliseconds(200)) }
+        allowMassDeleteOnce = true
+        await run(store, life)
+    }
+
+    // MARK: Restore ("Geri al" after a delete)
+
+    /// Records the person explicitly brought back, per account ("KIND/key"). If the deletion already reached the account,
+    /// the record returns under the same id (restore: true on its tombstone), so links and references stay intact.
+    private var restoreDefaultsKey: String? { RealAuth.shared.account.map { "real_cloud_restore_v1_\($0.uid)" } }
+    private var restoreRequests: Set<String> {
+        get { Set(restoreDefaultsKey.flatMap { UserDefaults.standard.stringArray(forKey: $0) } ?? []) }
+        set { if let k = restoreDefaultsKey { UserDefaults.standard.set(newValue.sorted(), forKey: k) } }
+    }
+
+    /// "Geri al" on deleted cards: they (and their planner details) come back in the account too.
+    func requestRestore(cards ids: [Int64]) {
+        guard !AppMode.isDemo, !ids.isEmpty else { return }
+        restoreRequests.formUnion(ids.flatMap { ["CARD/\($0)", "PLANNER/\($0)"] })
+    }
+
+    /// The "Başka cihazda silindi" notice was shown.
+    func clearDeletedElsewhere() {
+        deletedElsewhere = []
+        UserDefaults.standard.removeObject(forKey: Self.deletedElsewhereKey)
+    }
+
+    private func noteDeletedElsewhere(_ title: String) {
+        deletedElsewhere.append(title)
+        UserDefaults.standard.set(deletedElsewhere, forKey: Self.deletedElsewhereKey)
+    }
+
+    #if DEBUG
+    /// Debug account seed: the account's live records per kind, as this iPhone last saw them.
+    func liveRecordCounts() -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for (key, rec) in loadState().records where rec.base != nil { counts[String(key.split(separator: "/").first ?? ""), default: 0] += 1 }
+        return counts
+    }
+
+    /// Debug account seed: this iPhone's cards, categories, moods and drinks replace the account's (deletions included).
+    func replaceAccount(_ store: ReminderStore, _ life: LifeStore) async {
+        while running { try? await Task.sleep(for: .milliseconds(200)) }
+        allowMassDeleteOnce = true
+        purgeOrphanDescriptionsOnce = true
+        await run(store, life)
+    }
+    #endif
 
     private func publishConflicts(_ st: State, _ store: ReminderStore) {
         conflicts = st.conflicts.keys.sorted().compactMap { docKey in
@@ -375,6 +445,20 @@ final class RealCloudSync {
         ["id": e.id, "amountMl": e.amountMl, "createdAt": e.createdAt, "beverage": e.beverage.rawValue]
     }
 
+    /// Categories whose description the person emptied on this iPhone: their account record is removed. Any other empty
+    /// description with text in the account is one this iPhone never received, and the account's text is taken.
+    private static let clearedDescriptionsKey = "real_cloud_description_cleared_v1"
+
+    static func noteDescription(categoryId: Int64, old: String, new: String) {
+        var ids = Set((UserDefaults.standard.array(forKey: clearedDescriptionsKey) as? [NSNumber])?.map(\.int64Value) ?? [])
+        if new.isEmpty && !old.isEmpty { ids.insert(categoryId) } else { ids.remove(categoryId) }
+        UserDefaults.standard.set(ids.sorted().map { NSNumber(value: $0) }, forKey: clearedDescriptionsKey)
+    }
+
+    private static func descriptionCleared(_ categoryId: Int64) -> Bool {
+        ((UserDefaults.standard.array(forKey: clearedDescriptionsKey) as? [NSNumber]) ?? []).contains { $0.int64Value == categoryId }
+    }
+
     private func push(_ store: ReminderStore, _ life: LifeStore, _ st: inout State) async throws -> [Issue] {
         var found: [Issue] = []
         var docs: [String: [String: Any]] = [:]
@@ -385,7 +469,20 @@ final class RealCloudSync {
         for c in store.categories where !c.isSharedMirror {
             docs["CATEGORY/\(c.id)"] = categoryPayload(c, base: st.records["CATEGORY/\(c.id)"]?.raw)
             let dk = "PREFERENCE/description/custom_\(c.id)_\(c.createdAt)"
-            if !c.description.isEmpty || st.records[dk]?.base != nil { docs[dk] = ["value": c.description.isEmpty ? NSNull() : c.description] }
+            let recorded = (st.records[dk]?.raw.flatMap(Self.object)?["value"] as? String) ?? ""
+            if !c.description.isEmpty {
+                docs[dk] = ["value": c.description]
+            } else if !recorded.isEmpty && !Self.descriptionCleared(c.id) {
+                // The account's description never reached this iPhone (its record came before the category): take it.
+                // Sending {"value": null} instead was refused (INVALID_DESCRIPTION) on every sync.
+                var restored = c
+                restored.description = recorded
+                store.putCategoryFromSync(restored)
+                docs[dk] = ["value": recorded]
+            } else if st.records[dk]?.base == nil {
+                Self.noteDescription(categoryId: c.id, old: "", new: "") // removed in the account: nothing left to clear
+            }
+            // Cleared on this iPhone: left out of [docs], so the loop below removes the record (payload null).
         }
         for m in life.moods { docs["MOOD/\(m.id)"] = moodPayload(m, base: st.records["MOOD/\(m.id)"]?.raw) }
         // Drinks (DRINK) and the water goal, like Android's water tracker.
@@ -403,12 +500,40 @@ final class RealCloudSync {
         let written: Set<String> = ["CARD", "CATEGORY", "PLANNER", "MOOD", "DRINK"]
         var keys = Set(docs.keys)
         for (k, rec) in st.records where rec.base != nil && !st.unreadable.contains(k) && written.contains(String(k.split(separator: "/").first ?? "")) { keys.insert(k) }
+        #if DEBUG
+        if purgeOrphanDescriptionsOnce {
+            for (k, rec) in st.records where rec.base != nil && k.hasPrefix("PREFERENCE/description/custom_") { keys.insert(k) }
+            purgeOrphanDescriptionsOnce = false
+        }
+        #endif
+
+        // Mass-delete check: a run that would remove at least 5, and at least half, of the account's cards, categories
+        // or moods (a wiped or swapped local store, e.g. demo data) deletes nothing until the person allows it.
+        let deleting = keys.filter { docs[$0] == nil && st.records[$0]?.base != nil && st.conflicts[$0] == nil }
+        let massDelete = ["CARD", "CATEGORY", "MOOD"].contains { kind in
+            let live = st.records.filter { $0.key.hasPrefix(kind + "/") && $0.value.base != nil && !st.unreadable.contains($0.key) }.count
+            let gone = deleting.filter { $0.hasPrefix(kind + "/") }.count
+            return gone >= 5 && gone * 2 >= live
+        }
+        // Restore requests that have nothing to restore: undone before the deletion went up (the account copy is still
+        // there), or never in the account. A request stays only while its record is deleted there (or being deleted in
+        // this run), so it can never bring back what another device deletes later.
+        let requests = restoreRequests
+        let settled = requests.filter { key in
+            let rec = st.records[key]
+            return (docs[key] != nil && (rec == nil || rec?.base != nil)) || (docs[key] == nil && rec == nil)
+        }
+        if !settled.isEmpty { restoreRequests = requests.subtracting(settled) }
+        let holdDeletions = massDelete && !allowMassDeleteOnce
+        heldDeletions = holdDeletions ? deleting.count : 0
+        allowMassDeleteOnce = false
 
         for docKey in keys.sorted(by: { Self.order($0) < Self.order($1) }) {
             // Waiting for the person's choice (Hesapları yönet → Eşitleme): neither side is touched.
             if st.conflicts[docKey] != nil { continue }
             // Unreadable here: this iPhone's older copy must not overwrite (or delete) the account's newer one.
             if st.unreadable.contains(docKey) { continue }
+            if holdDeletions && deleting.contains(docKey) { continue }
             var payload = docs[docKey]
             let rec = st.records[docKey]
             if payload.map(Self.canonical) == rec?.base { continue }
@@ -416,6 +541,8 @@ final class RealCloudSync {
             guard parts.count == 2 else { continue }
             let kind = parts[0], key = parts[1]
             let id = rec?.id ?? UUID().uuidString.lowercased()
+            // Brought back with "Geri al" after its deletion reached the account: restore the tombstone under the same id.
+            let restoring = payload != nil && rec != nil && rec?.base == nil && (rec?.revision ?? 0) > 0 && restoreRequests.contains(docKey)
             // The account takes no untitled card (only an Ayraç may be empty): it stays here and is listed.
             if kind == "CARD", let p = payload, ((p["text"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                p["isDivider"] as? Bool != true {
@@ -426,12 +553,22 @@ final class RealCloudSync {
                 // The card is a cloud resource; its files are attachments of it. A file that does not go up keeps
                 // only this card waiting; the others continue.
                 do {
-                    try await ensureResource(id, title: (payload?["text"] as? String) ?? "Deleted REAL")
-                    if let card = store.reminders.first(where: { "CARD/\($0.id)" == docKey }) {
+                    let gone = try await ensureResource(id, title: (payload?["text"] as? String) ?? "Deleted REAL", restore: restoring)
+                    // Files the account deleted with the card get new ids and go up again.
+                    if restoring, let p = payload { await replaceDeletedFiles(p, &st) }
+                    // An Ortak kategori card (sharedCardId set) is left out of [docs]: its personal record is removed,
+                    // not rebuilt from the card. Rebuilding it here wrote the record again on every sync (endless
+                    // revisions on the owner's shared cards).
+                    // Deleted in the account (and not brought back): no files go up; the record answer below decides.
+                    if !gone, let card = store.reminders.first(where: { "CARD/\($0.id)" == docKey }), card.sharedCardId == nil {
                         payload = cardPayload(card, base: rec?.raw, &st, upload: true, resourceId: id)
                         if let p = payload { try await uploadFiles(p, resourceId: id, &st) }
                     }
                 } catch {
+                    if restoring, Self.restoreExpired(error) {
+                        recreateUnderNewId(docKey, store)
+                        continue
+                    }
                     if (error as? RealBackend.Failure)?.status == 507 {
                         // Bulut alanı dolu: the card waits on this iPhone and goes up on a later sync once there is room.
                         found.append(issue(docKey, store, st, reason: t("Bulut alanın doldu; ek bu telefonda duruyor. Yer açınca kendiliğinden yüklenir.")))
@@ -447,6 +584,7 @@ final class RealCloudSync {
             }
             var body: [String: Any] = ["kind": kind, "key": key, "revision": rec?.revision ?? 0, "schema": 1]
             body["payload"] = payload ?? NSNull()
+            if restoring { body["restore"] = true }
             do {
                 let data = try await RealBackend.request("/api/cloud/v1/sync/records/\(id)", method: "PUT",
                                                          body: try JSONSerialization.data(withJSONObject: body))
@@ -456,6 +594,17 @@ final class RealCloudSync {
                                              base: p.map(Self.canonical),
                                              raw: p.flatMap { try? JSONSerialization.data(withJSONObject: $0) }.flatMap { String(data: $0, encoding: .utf8) })
                 }
+                if restoring { restoreRequests.remove(docKey) }
+            } catch where restoring && Self.restoreExpired(error) {
+                // Deleted more than 30 days ago: asked for explicitly, so it comes back under a new id.
+                if kind == "CARD" { recreateUnderNewId(docKey, store) }
+                else {
+                    restoreRequests.remove(docKey)
+                    if kind != "PLANNER" { found.append(issue(docKey, store, st, reason: t("Hesapta 30 günden önce silinmişti; geri getirilemedi."))) }
+                }
+            } catch let f as RealBackend.Failure where f.status == 409 && f.code == "TOMBSTONE" && !restoring {
+                // Changed here while another device deleted it: the deletion stands, shown once in Eşitleme.
+                await acceptDeletion(docKey, id: id, store, life, &st)
             } catch let f as RealBackend.Failure where f.status == 409 {
                 // Someone else wrote it first: take theirs (next run pushes again if this iPhone still differs).
                 if let data = try? await RealBackend.request("/api/cloud/v1/sync/records/\(id)"),
@@ -479,10 +628,61 @@ final class RealCloudSync {
 
     // MARK: Cloud resources and files
 
-    private func ensureResource(_ id: String, title: String) async throws {
-        let body: [String: Any] = ["id": id, "kind": "CARD", "title": String((title.isEmpty ? "REAL Card" : title).prefix(10_000)), "completed": false]
+    /// The card's cloud resource; [restore] brings a deleted one back under the same id. Returns true when the resource
+    /// is deleted in the account and was not restored (its record answer then decides what happens).
+    private func ensureResource(_ id: String, title: String, restore: Bool = false) async throws -> Bool {
+        var body: [String: Any] = ["id": id, "kind": "CARD", "title": String((title.isEmpty ? "REAL Card" : title).prefix(10_000)), "completed": false]
+        if restore { body["restore"] = true }
         do { _ = try await RealBackend.post("/api/cloud/v1/resources", body) }
         catch let f as RealBackend.Failure where f.status == 409 {}
+        catch let f as RealBackend.Failure where f.status == 410 && !restore { return true }
+        return false
+    }
+
+    private static func restoreExpired(_ error: Error) -> Bool {
+        guard let f = error as? RealBackend.Failure else { return false }
+        return f.status == 410 && (f.code == nil || f.code == "RESTORE_EXPIRED")
+    }
+
+    /// A restored card's files that the account deleted with it: each local file gets a new blob id (a deleted id cannot
+    /// be used again), so the payload built next refers to fresh uploads.
+    private func replaceDeletedFiles(_ payload: [String: Any], _ st: inout State) async {
+        for key in ["attachments", "voiceRecordings"] {
+            for row in (payload[key] as? [[String: Any]]) ?? [] {
+                guard let blob = row["blobId"] as? String, !blob.hasPrefix("pending:") else { continue }
+                guard let data = try? await RealBackend.request("/api/cloud/v1/attachments/\(blob)"),
+                      let a = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["attachment"] as? [String: Any] else { continue }
+                let deleted = !(a["deleted_at"] is NSNull || a["deleted_at"] == nil) || ["FAILED", "PURGED"].contains(a["state"] as? String ?? "")
+                guard deleted else { continue }
+                let name = st.blobs.first(where: { $0.value == blob })?.key
+                    ?? (row["localPath"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                if let name { st.blobs[name] = UUID().uuidString.lowercased() }
+            }
+        }
+    }
+
+    /// Deleted more than 30 days ago and asked back: the same card under a new id (it goes up on the next run).
+    private func recreateUnderNewId(_ docKey: String, _ store: ReminderStore) {
+        guard let old = Int64(docKey.split(separator: "/").last ?? ""), let card = store.reminder(old) else { return }
+        store.putFromSync(Self.copy(of: card, newId: Self.freeId(store)))
+        store.removeFromSync(old)
+        restoreRequests.subtract(["CARD/\(old)", "PLANNER/\(old)"])
+        runAgain = true
+    }
+
+    /// Another device deleted it while it changed here: delete wins. Removed here, remembered as deleted, noted once.
+    private func acceptDeletion(_ docKey: String, id: String, _ store: ReminderStore, _ life: LifeStore, _ st: inout State) async {
+        let parts = docKey.split(separator: "/", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return }
+        let title = issueTitle(docKey, store)
+        var revision = st.records[docKey]?.revision ?? 0
+        if let data = try? await RealBackend.request("/api/cloud/v1/sync/records/\(id)"),
+           let current = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let r = (current["revision"] as? NSNumber)?.int64Value { revision = r }
+        apply(kind: parts[0], key: parts[1], payload: nil, store, life, &st)
+        st.records[docKey] = Rec(id: id, revision: revision, base: nil, raw: nil)
+        st.conflicts[docKey] = nil
+        if ["CARD", "CATEGORY", "MOOD"].contains(parts[0]) { noteDeletedElsewhere(title) }
     }
 
     private func uploadFiles(_ payload: [String: Any], resourceId: String, _ st: inout State) async throws {
@@ -615,11 +815,16 @@ final class RealCloudSync {
     /// reads the old two-column one and rejects span 6); text styling only on text / files, hideActions only on
     /// music / media, and only block kinds the account knows.
     private static let layoutKinds: Set<String> = ["text", "card_stack", "mood", "checklist", "photos", "files", "voice", "music", "media", "game", "location", "weather", "journal"]
-    private static func layoutPayload(_ layout: [String: CardBlockPlacement]) -> [String: Any] {
+    /// ASCII letters, digits and _ : - (the server's key rule).
+    private static let layoutKeyCharacters = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:-")
+    /// The card layout as the server accepts it (account records and shared category cards alike): always the
+    /// 6-unit grid with clamped numbers; keys of an unknown kind, too long or with other characters are dropped.
+    static func layoutPayload(_ layout: [String: CardBlockPlacement]) -> [String: Any] {
         var out: [String: Any] = [:]
-        for (key, raw) in layout {
+        for (key, raw) in layout.sorted(by: { $0.key < $1.key }) {
             let kind = String(key.split(separator: ":").first ?? "")
-            guard layoutKinds.contains(kind), key.count <= 160, out.count < 100 else { continue }
+            guard layoutKinds.contains(kind), key.count <= 160, out.count < 100,
+                  key.unicodeScalars.allSatisfy({ layoutKeyCharacters.contains($0) }) else { continue }
             let p = raw.normalized
             var row: [String: Any] = ["grid": CardBlockPlacement.units, "span": p.span, "column": p.column,
                                       "gapBefore": p.gapBefore, "minHeight": p.minHeight]

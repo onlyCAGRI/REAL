@@ -19,6 +19,12 @@ enum LiquidGlassTokens {
     // Dock with "Dinamik bulanıklığı azalt": a flat grey with a quiet edge instead of glass, rim and sheen.
     static let dockSolid = Color(argb: 0xFF2E2E31)
     static let dockSolidEdge = Color(argb: 0xFF3D3D41)
+    /// An open composer (Home dock, planner + sheet): the page behind dims this much ...
+    static let openScrim = 0.45
+    /// ... and the frosted panel sits on this dark backing under its glass: still glass, but nothing behind reads through.
+    static let openBacking = Color(argb: 0xA6111113)
+    /// Extra dark tint inside the open composer's frosted glass (on top of the panel glass's own 0.45).
+    static let openTint = 0.2
 }
 
 enum LiquidGlassRole { case dock, chrome, sheet }
@@ -28,6 +34,14 @@ extension View {
     /// `frosted`: the blurring glass of panels, for a dock piece that holds typed text (the open composer).
     func liquidGlass<S: InsettableShape>(_ shape: S, role: LiquidGlassRole = .dock, dim: Double = 0, frosted: Bool = false) -> some View {
         modifier(LiquidGlassSurface(shape: shape, role: role, dim: dim, frosted: frosted))
+    }
+
+    /// The one look of an open composer (Home composer, planner + sheet): frosted liquid glass with a deeper tint on a
+    /// dark backing; the page behind dims by `openScrim`. Closed (`open == false`) it is the plain clear dock glass.
+    /// One modifier for both states keeps the view identity, so the text field keeps its focus while the dock opens.
+    func composerGlass<S: InsettableShape>(_ shape: S, open: Bool) -> some View {
+        liquidGlass(shape, dim: open ? LiquidGlassTokens.openTint : 0, frosted: open)
+            .background { if open { shape.fill(LiquidGlassTokens.openBacking) } }
     }
 
     @ViewBuilder

@@ -83,8 +83,44 @@ struct ReminderDetailView: View {
     /// The cover title comes back through Yaşam's blur whenever editing toggles or it changes size.
     @State private var titleShown = true
     @State private var showTitleTools = false
+    /// A card someone sent: its report sheet and "Engellensin mi?".
+    @State private var reportingSender: ReportRequest?
+    @State private var blockingSender: BlockRequest?
 
     private var stored: ReminderItem? { store.reminder(reminderId) }
+
+    /// "{ad} bu kartı gönderdi" under a card that came from someone else, with Şikayet et and Engelle.
+    private func senderBand(_ sender: String, origin: String) -> some View {
+        HStack(spacing: 10) {
+            ConnectionAvatar(name: sender, key: origin, size: 30)
+            Text(t("{0} bu kartı gönderdi", sender)).font(RealFont.inter(14)).foregroundStyle(.white.opacity(0.82))
+                .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+            if RealAuth.shared.account != nil {
+                Button { reportingSender = ReportRequest(target: .card(shareId: origin), name: sender) } label: {
+                    Text(t("Şikayet et")).font(RealFont.inter(13, .medium)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).frame(height: 32).background(Capsule().fill(.white.opacity(0.10)))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+                Button {
+                    blockingSender = BlockRequest(target: .card(shareId: origin),
+                                                  message: t("Bu kart silinir. {0} sana bir daha kart gönderemez, seni panoya çağıramaz.", sender))
+                } label: {
+                    Text(t("Engelle")).font(RealFont.inter(13, .medium)).foregroundStyle(Color(argb: 0xFFFF6B6B))
+                        .padding(.horizontal, 12).frame(height: 32).background(Capsule().fill(.white.opacity(0.06)))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+            }
+        }
+        .padding(.leading, 12).padding(.trailing, 8).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.08), lineWidth: 0.75))
+        .padding(.top, 4)
+    }
+
+    private func removeReceivedCard() {
+        store.delete([reminderId])
+        dismiss()
+    }
     private var editing: Bool { draft != nil }
     /// What the screen shows: the draft while editing, the stored card otherwise.
     private var shown: ReminderItem? { draft ?? stored }
@@ -159,6 +195,9 @@ struct ReminderDetailView: View {
                             .foregroundStyle(Color(argb: 0xFF8C8C95))
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .padding(.top, heroKey == "text" && order.count == 1 ? 0 : 8).padding(.trailing, 6)
+                        if !editing, let sender = r.sentBy, let origin = r.shareOrigin {
+                            senderBand(sender, origin: origin)
+                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
@@ -198,6 +237,9 @@ struct ReminderDetailView: View {
         .toolbar(editing ? .hidden : .visible, for: .navigationBar)
         .toolbar { detailToolbar }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barExtra = max(0, $0 - windowTopInset) }
+        // Reported or blocked: the card someone sent leaves this phone (MAC-HAZIRLIK 8c-3).
+        .reportSheet($reportingSender) { _, _ in removeReceivedCard() }
+        .blockConfirm($blockingSender) { _ in removeReceivedCard() }
         .sheet(isPresented: $showClipboardTray) {
             ClipboardTraySheet(busy: trayBusy) { item in addFromTray(item) }
         }
@@ -284,7 +326,8 @@ struct ReminderDetailView: View {
         .sheet(isPresented: $showMediaSearch) {
             MediaSearchSheet { m in withAnimation(.spring(duration: 0.3)) { draft?.mediaBlocks.append(m) } }
         }
-        .sheet(isPresented: $showCardShare) {
+        // REAL's own sheet surface (scrim, handle, staggered entrance), like the confirm sheets.
+        .realOverlay(isPresented: $showCardShare) {
             if let r = store.reminder(reminderId) { CardShareSheet(card: r) }
         }
         .sheet(isPresented: $showGameSearch) {
@@ -1021,7 +1064,7 @@ struct ReminderDetailView: View {
                         chip("bell", t("{0} önce", EarlyAlertScreen.label(early)), selected: false) { openSchedule(r) }
                     }
                     if r.alertAt != nil {
-                        chip("note.text", r.durationMinutes.map { t("Süre: {0} min", $0) } ?? t("Süre ekle"), selected: false) {
+                        chip("note.text", r.durationMinutes.map { t("Süre: {0} dk", $0) } ?? t("Süre ekle"), selected: false) {
                             let options = [nil, 15, 30, 45, 60, 90, 120]
                             let i = options.firstIndex(of: r.durationMinutes) ?? 0
                             draft?.durationMinutes = options[(i + 1) % options.count]
@@ -3170,12 +3213,5 @@ private struct CardDetailPerson: View {
         }
     }
 
-    private func shareOptionsFor(_ reminder: ReminderItem) -> CardShareClient.Options {
-        CardShareClient.Options(
-            attachments: reminder.attachments.contains { $0.type != .textSnippet } || !(reminder.cardStack?.cards.isEmpty ?? true),
-            location: reminder.location != nil,
-            voice: !reminder.voiceRecordings.isEmpty,
-            journal: reminder.journal != nil || reminder.mood != nil
-        )
-    }
+    private func shareOptionsFor(_ reminder: ReminderItem) -> CardShareClient.Options { .of(reminder) }
 }

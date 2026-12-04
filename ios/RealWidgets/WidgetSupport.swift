@@ -77,8 +77,12 @@ struct RealEntry: TimelineEntry {
     let data: WidgetData.Snapshot
     /// Takvim: the day picked on the widget, while the pick lasts.
     var pickedDay: Int? = nil
-    /// Kategori: the category chosen in the widget's settings.
+    /// Takvim: the picked day's whole list instead of the month.
+    var dayView = false
+    /// Liste: the source chosen in the widget's settings ("home", a category's id, or none yet).
     var categoryId: String? = nil
+    /// Liste: its surface.
+    var listSurface: ListSurface = .color
     /// Su hedefi: the surface picked in the widget's settings.
     var weekGlow: WeekGlow = .plain
     /// Kartlarım: which cards it shows.
@@ -92,8 +96,19 @@ struct RealEntry: TimelineEntry {
 
     var now: Int64 { Int64(date.timeIntervalSince1970 * 1000) }
     var today: Int { WidgetData.epochDay(date) }
-    var locale: Locale { Locale(identifier: data.english ? "en_US" : "tr_TR") }
-    func s(_ tr: String, _ en: String) -> String { data.english ? en : tr }
+    var locale: Locale { Locale(identifier: data.isEnglish ? "en_US" : "tr_TR") }
+    func s(_ tr: String, _ en: String) -> String { data.isEnglish ? en : tr }
+
+    /// Two-letter weekday names, the calendar widget's set: Pt Sa Ça Pe Cu Ct Pz / Mo Tu We Th Fr Sa Su.
+    static let weekdaysTR = ["Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz"]
+    static let weekdaysEN = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+    /// Monday-first names in this entry's language.
+    var mondayFirstWeekdays: [String] { data.isEnglish ? Self.weekdaysEN : Self.weekdaysTR }
+    /// The two-letter name of an epoch day's weekday.
+    func weekdayShort(epochDay: Int) -> String {
+        let weekday = Calendar(identifier: .gregorian).component(.weekday, from: WidgetData.date(ofEpochDay: epochDay))
+        return mondayFirstWeekdays[(weekday + 5) % 7]
+    }
 
     /// Open cards, and the ones ticked on a widget a moment ago (they linger, struck through).
     func visible(_ cards: [WidgetData.Card]) -> [WidgetData.Card] {
@@ -176,15 +191,15 @@ enum RealTimeline {
         return [start] + later.map { Date(timeIntervalSince1970: Double($0) / 1000) }
     }
 
-    static func entries(category: String? = nil, preview: Bool = false) -> [RealEntry] {
-        if preview { return [RealEntry(date: Date(), data: .sample, categoryId: category)] }
+    static func entries(preview: Bool = false) -> [RealEntry] {
+        if preview { return [RealEntry(date: Date(), data: .sample)] }
         let data = WidgetData.read()
         let start = Date()
         let picked = WidgetData.pickedDay()
         return dates(data, from: start, extra: picked.map { [$0.until] } ?? []).map { date in
             let ms = Int64(date.timeIntervalSince1970 * 1000)
-            let day = picked.flatMap { ms < $0.until ? $0.day : nil }
-            return RealEntry(date: date, data: data, pickedDay: day, categoryId: category)
+            let live = picked.flatMap { ms < $0.until ? $0 : nil }
+            return RealEntry(date: date, data: data, pickedDay: live?.day, dayView: live?.dayView ?? false)
         }
     }
 }
@@ -305,20 +320,24 @@ struct CalendarWidgetIntent: WidgetConfigurationIntent {
 
 /// A widget's timeline with what was picked in Edit Widget written onto each entry.
 struct ConfiguredProvider<Intent: WidgetConfigurationIntent>: AppIntentTimelineProvider {
-    let apply: (Intent, inout RealEntry) -> Void
+    /// The last argument says the entry is the gallery's example (invented data).
+    let apply: (Intent, inout RealEntry, Bool) -> Void
+
+    init(apply: @escaping (Intent, inout RealEntry, Bool) -> Void) { self.apply = apply }
+    init(apply: @escaping (Intent, inout RealEntry) -> Void) { self.apply = { config, entry, _ in apply(config, &entry) } }
 
     func placeholder(in context: Context) -> RealEntry { RealEntry(date: Date(), data: .sample) }
 
     func snapshot(for configuration: Intent, in context: Context) async -> RealEntry {
         var entry = RealTimeline.entries(preview: context.isPreview).first ?? RealEntry(date: Date(), data: .sample)
-        apply(configuration, &entry)
+        apply(configuration, &entry, context.isPreview)
         return entry
     }
 
     func timeline(for configuration: Intent, in context: Context) async -> Timeline<RealEntry> {
         let entries = RealTimeline.entries().map { entry -> RealEntry in
             var entry = entry
-            apply(configuration, &entry)
+            apply(configuration, &entry, false)
             return entry
         }
         return Timeline(entries: entries, policy: .atEnd)
@@ -357,6 +376,7 @@ struct AddGlassIntent: AppIntent {
     }
 }
 
+/// Takvim: a day tapped on the month is picked (ringed, its first card in the strip).
 struct PickDayIntent: AppIntent {
     static var title: LocalizedStringResource = "Günü göster"
     static var isDiscoverable = false
@@ -367,6 +387,23 @@ struct PickDayIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         WidgetData.pickDay(day)
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
+
+/// Takvim: the strip's "+N" opens the day's whole list in place of the month; "‹" goes back, the day still picked.
+struct DayListIntent: AppIntent {
+    static var title: LocalizedStringResource = "Günün listesi"
+    static var isDiscoverable = false
+    @Parameter(title: "Gün") var day: Int
+    @Parameter(title: "Liste", default: true) var open: Bool
+
+    init() {}
+    init(day: Int, open: Bool) { self.day = day; self.open = open }
+
+    func perform() async throws -> some IntentResult {
+        WidgetData.pickDay(day, dayView: open)
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
@@ -495,74 +532,29 @@ struct HeroCard: View {
     }
 }
 
-/// The cards after it: one line each under a hairline, the category's colour as a dot beside the time.
-struct CardLine: View {
-    let card: WidgetData.Card
-    let entry: RealEntry
-    var height: CGFloat = 42
-
-    var body: some View {
-        HStack(spacing: 11) {
-            Button(intent: ToggleCardIntent(card: card.id)) { WidgetTick(done: card.done, size: height > 30 ? 22 : 17) }
-                .buttonStyle(.plain)
-            Link(destination: card.url) {
-                HStack(spacing: 6) {
-                    Text(card.title).font(.system(size: height > 30 ? 15 : 14)).foregroundStyle(WColor.text)
-                        .strikethrough(card.done, color: WColor.text).lineLimit(1)
-                    Spacer(minLength: 4)
-                    if let a = card.stripeA { Circle().fill(Color(argb: a)).frame(width: 7, height: 7) }
-                    if let time = entry.shortTime(card) {
-                        let late = entry.overdue(card)
-                        Text(late ? entry.s("Gecikti · ", "Late · ") + time : time)
-                            .font(.system(size: 13, weight: late ? .semibold : .regular))
-                            .foregroundStyle(late ? WColor.late : WColor.sub).lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
-            }
-        }
-        .frame(height: height)
-        .overlay(alignment: .top) { Rectangle().fill(WColor.hair).frame(height: 1) }
-        .opacity(card.done ? 0.5 : 1)
-    }
-}
-
-/// Kategori (medium): a line on the category's colour, in its foreground colour, overdue as a dark capsule.
-struct CategoryLine: View {
-    let card: WidgetData.Card
-    let entry: RealEntry
+/// The widgets' round + (Liste, Su, Su hedefi). Full colour: the ink on its disc. Tinted / clear, where iOS keeps
+/// only opacity and both would turn the same white: an opaque disc with the + cut out of it, so the surface behind
+/// shows through the glyph.
+struct PlusDisc: View {
+    let size: CGFloat
+    let glyph: CGFloat
+    let fill: Color
     let ink: Color
+    var shadow = false
+    @Environment(\.widgetRenderingMode) private var mode
 
     var body: some View {
-        let late = entry.overdue(card)
-        HStack(spacing: 10) {
-            // A phone-calendar event (negative id) has nothing to tick.
-            if card.id > 0 {
-                Button(intent: ToggleCardIntent(card: card.id)) { WidgetTick(done: card.done, size: 18, ring: ink.opacity(0.85)) }
-                    .buttonStyle(.plain)
-            } else {
-                Color.clear.frame(width: 18, height: 18)
+        if mode == .fullColor {
+            Image(systemName: "plus").font(.system(size: glyph, weight: .semibold)).foregroundStyle(ink)
+                .frame(width: size, height: size)
+                .background(Circle().fill(fill).shadow(color: .black.opacity(shadow ? 0.18 : 0), radius: 5, y: 3))
+        } else {
+            ZStack {
+                Circle().fill(Color.white)
+                Image(systemName: "plus").font(.system(size: glyph, weight: .bold)).blendMode(.destinationOut)
             }
-            Link(destination: card.url) {
-                HStack(spacing: 6) {
-                    Text(card.title).font(.system(size: 14)).strikethrough(card.done, color: ink).lineLimit(1)
-                    Spacer(minLength: 4)
-                    if let time = entry.shortTime(card) {
-                        Text(late ? entry.s("Gecikti · ", "Late · ") + time : time)
-                            .font(.system(size: 12.5, weight: late ? .semibold : .regular)).lineLimit(1)
-                            .opacity(late ? 1 : 0.8)
-                            .padding(.horizontal, late ? 7 : 0).padding(.vertical, late ? 1 : 0)
-                            .background { if late { Capsule().fill(Color.black.opacity(0.18)) } }
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
-            }
+            .compositingGroup()
+            .frame(width: size, height: size)
         }
-        .foregroundStyle(ink)
-        .frame(height: 28)
-        .overlay(alignment: .top) { Rectangle().fill(ink.opacity(0.22)).frame(height: 1) }
-        .opacity(card.done ? 0.5 : 1)
     }
 }

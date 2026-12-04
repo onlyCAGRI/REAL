@@ -22,6 +22,8 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+				<!-- The App Group's UserDefaults shared with the widgets and the share extension (Shared/WidgetData.swift). -->
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 		<!-- Music beat cache cleanup and the documents folder's creation date, both inside the app container. -->

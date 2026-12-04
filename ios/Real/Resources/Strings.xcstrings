@@ -1,0 +1,582 @@
+{
+  "sourceLanguage" : "tr",
+  "strings" : {
+    "Başka cihazda silindi" : {
+      "comment" : "Hesapları yönet → Eşitleme: title of the one-time box listing records changed here but deleted on another device.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleted on another device"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başka cihazda silindi"
+          }
+        }
+      }
+    },
+    "Bu eşitleme hesabından {0} kaydı silecekti. Bu iPhone'daki veriler kaybolmuş olabilir; sen izin vermeden hiçbiri silinmez." : {
+      "comment" : "Hesapları yönet → Eşitleme, bulk delete box. {0} is the number of records.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This sync would have deleted {0} records from your account. Data on this iPhone may have been lost; nothing is deleted until you allow it."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu eşitleme hesabından {0} kaydı silecekti. Bu iPhone'daki veriler kaybolmuş olabilir; sen izin vermeden hiçbiri silinmez."
+          }
+        }
+      }
+    },
+    "Bu panoyu artık göremez. İstersen sonra yeniden davet edebilirsin." : {
+      "comment" : "Pano → Kişiler: message of the confirmation before the owner removes someone from the board.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They won't see this board anymore. You can invite them again later."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu panoyu artık göremez. İstersen sonra yeniden davet edebilirsin."
+          }
+        }
+      }
+    },
+    "Bugünkü şikayet sınırına ulaştın. Yarın tekrar dene." : {
+      "comment" : "Report sheet error when the server's daily report limit (20) is reached.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You've reached today's report limit. Try again tomorrow."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bugünkü şikayet sınırına ulaştın. Yarın tekrar dene."
+          }
+        }
+      }
+    },
+    "Bunları bu iPhone'da değiştirmiştin ama başka bir cihazda silinmişlerdi; silme geçerli oldu." : {
+      "comment" : "Hesapları yönet → Eşitleme, \"Başka cihazda silindi\" box.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You had changed these on this iPhone, but they were deleted on another device, so the deletion stands."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bunları bu iPhone'da değiştirmiştin ama başka bir cihazda silinmişlerdi; silme geçerli oldu."
+          }
+        }
+      }
+    },
+    "Davet reddedilemedi. Biraz sonra tekrar dene." : {
+      "comment" : "Home boards: toast when declining a board invite failed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't decline the invite. Try again in a moment."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Davet reddedilemedi. Biraz sonra tekrar dene."
+          }
+        }
+      }
+    },
+    "Devam ederek [Koşullar’ı](terms), [Gizlilik Politikası’nı](privacy) ve [Veri Kullanımı’nı](data) kabul etmiş olursun." : {
+      "comment" : "Welcome screen, under the sign-in buttons. Markdown links: keep the (terms), (privacy) and (data) targets as they are; only translate the link text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By continuing you agree to our [Terms](terms), [Privacy Policy](privacy) and [Data Use](data)."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devam ederek [Koşullar’ı](terms), [Gizlilik Politikası’nı](privacy) ve [Veri Kullanımı’nı](data) kabul etmiş olursun."
+          }
+        }
+      }
+    },
+    "Hesapta 30 günden önce silinmişti; geri getirilemedi." : {
+      "comment" : "Hesapları yönet → Eşitleme issue reason: a category or mood whose restore expired.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It was deleted from the account more than 30 days ago and could not be brought back."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hesapta 30 günden önce silinmişti; geri getirilemedi."
+          }
+        }
+      }
+    },
+    "Katıl" : {
+      "comment" : "Home boards: button on a board invite that joins the board.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Katıl"
+          }
+        }
+      }
+    },
+    "Onayla: {0} kaydı hesaptan sil" : {
+      "comment" : "Hesapları yönet → Eşitleme, bulk delete box: second step. {0} is the number of records.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm: delete {0} records from the account"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onayla: {0} kaydı hesaptan sil"
+          }
+        }
+      }
+    },
+    "Reddet" : {
+      "comment" : "Home boards: button on a board invite that turns it down; the owner is not told.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reddet"
+          }
+        }
+      }
+    },
+    "Silmeye izin ver" : {
+      "comment" : "Hesapları yönet → Eşitleme, bulk delete box: first step of the confirmation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow the deletion"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Silmeye izin ver"
+          }
+        }
+      }
+    },
+    "Toplu silme bekletildi" : {
+      "comment" : "Hesapları yönet → Eşitleme: title of the box shown when a sync would delete most of the account's records.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bulk delete on hold"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toplu silme bekletildi"
+          }
+        }
+      }
+    },
+    "Yaklaşan %lld" : {
+      "comment" : "Beside \"Kartlarım\" on Home for a moment while cards whose day is near rise to the top.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upcoming %lld"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yaklaşan %lld"
+          }
+        }
+      }
+    },
+    "sen" : {
+      "comment" : "Pano → Kişiler: after the role of your own row, e.g. \"Sahibi · sen\" / \"Owner · you\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "you"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sen"
+          }
+        }
+      }
+    },
+    "{0} panodan çıkarılsın mı?" : {
+      "comment" : "Pano → Kişiler: title of the confirmation before the owner removes someone. {0} is the person's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove {0} from the board?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} panodan çıkarılsın mı?"
+          }
+        }
+      }
+    },
+    "Çıkarılamadı. İnternet bağlantını kontrol et." : {
+      "comment" : "Pano → Kişiler: toast when removing a member failed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't remove. Check your internet connection."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çıkarılamadı. İnternet bağlantını kontrol et."
+          }
+        }
+      }
+    },
+    "Bu pano silinsin mi?" : {
+      "comment" : "Pano → Kişiler sheet or Add to Pano.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this board?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu pano silinsin mi?"
+          }
+        }
+      }
+    },
+    "Her üye bulut erişimini kaybeder. Asıl REAL kartları kalır." : {
+      "comment" : "Pano → Kişiler sheet or Add to Pano.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every member loses cloud access. The original REAL cards stay."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her üye bulut erişimini kaybeder. Asıl REAL kartları kalır."
+          }
+        }
+      }
+    },
+    "Bu panodan ayrılınsın mı?" : {
+      "comment" : "Pano → Kişiler sheet or Add to Pano.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave this board?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu panodan ayrılınsın mı?"
+          }
+        }
+      }
+    },
+    "Pano listenden kalkar. Sahibi seni yeniden davet edebilir." : {
+      "comment" : "Pano → Kişiler sheet or Add to Pano.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The board leaves your list. The owner can invite you again."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano listenden kalkar. Sahibi seni yeniden davet edebilir."
+          }
+        }
+      }
+    },
+    "Herkes bu panoda." : {
+      "comment" : "Pano → Kişiler sheet or Add to Pano.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everyone is on this board."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herkes bu panoda."
+          }
+        }
+      }
+    },
+    "Panoya davet et" : {
+      "comment" : "Pano → Kişiler sheet or Add to Pano.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite to Pano"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panoya davet et"
+          }
+        }
+      }
+    },
+    "Davet gönderildi" : {
+      "comment" : "Pano → Kişiler sheet or Add to Pano.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite sent"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Davet gönderildi"
+          }
+        }
+      }
+    },
+    "Kişileri davet etmeden önce bu panoyu eşitle." : {
+      "comment" : "Pano → Kişiler sheet or Add to Pano.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync this board before inviting people."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kişileri davet etmeden önce bu panoyu eşitle."
+          }
+        }
+      }
+    },
+    "Davet gönderilemedi. İnternet bağlantını kontrol et." : {
+      "comment" : "Pano → Kişiler sheet or Add to Pano.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't send the invite. Check your internet connection."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Davet gönderilemedi. İnternet bağlantını kontrol et."
+          }
+        }
+      }
+    },
+    "Biri bu panoya bir şey eklediğinde bana haber ver" : {
+      "comment" : "Pano → Kişiler sheet or Add to Pano.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notify me when someone adds something to this board"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biri bu panoya bir şey eklediğinde bana haber ver"
+          }
+        }
+      }
+    },
+    "Bildirimler kapalı · izin ver" : {
+      "comment" : "Pano → Kişiler sheet or Add to Pano.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications are off · allow"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildirimler kapalı · izin ver"
+          }
+        }
+      }
+    },
+    "Sonuç yok" : {
+      "comment" : "Pano → Kişiler sheet or Add to Pano.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No results"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonuç yok"
+          }
+        }
+      }
+    },
+    "{0} seni davet etti" : {
+      "comment" : "Home, pending board invite row under the board deck. {0} is the inviter's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} invited you"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{0} seni davet etti"
+          }
+        }
+      }
+    },
+    "Paylaştığın kartlarda bu ad görünür." : {
+      "comment" : "Card detail → Kartı paylaş sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This name shows on cards you share."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paylaştığın kartlarda bu ad görünür."
+          }
+        }
+      }
+    },
+    "Link kapatıldı." : {
+      "comment" : "Card detail → Kartı paylaş sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link closed."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link kapatıldı."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

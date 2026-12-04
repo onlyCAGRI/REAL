@@ -8,8 +8,9 @@ enum YasamPart: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// Not in 1.0: Adım and Uyku come back with Apple Health. Their code and saved numbers stay.
-    static let later: Set<YasamPart> = [.steps, .sleep]
+    /// Not in 1.0: Adım and Uyku come back with Apple Health; Alkol is not in the App Store version. Their code and
+    /// saved numbers stay; no tile, picker, Düzenle row or "+" chip offers them.
+    static let later: Set<YasamPart> = [.steps, .sleep, .alcohol]
     /// The parts Me offers; everything that lists parts for the person reads this, not allCases.
     static let offered: [YasamPart] = allCases.filter { !later.contains($0) }
 
@@ -220,8 +221,8 @@ struct YasamLayoutSheet: View {
     @State private var hidden: Set<YasamPart> = []
     @State private var loaded = false
 
-    private var visible: [YasamPart] { order.filter { !hidden.contains($0) } }
-    private var hiddenList: [YasamPart] { order.filter { hidden.contains($0) } }
+    private var visible: [YasamPart] { order.filter { !hidden.contains($0) && !YasamPart.later.contains($0) } }
+    private var hiddenList: [YasamPart] { order.filter { hidden.contains($0) && !YasamPart.later.contains($0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

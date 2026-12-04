@@ -80,6 +80,8 @@ struct ComposerBar: View {
     var onOpenPlanner: (() -> Void)?
     var onOpenYasam: (() -> Void)?
     var onOpenPano: (() -> Void)?
+    /// The composer opened or closed (Home dims the page behind it).
+    var onExpandedChange: ((Bool) -> Void)?
 
     @State private var text = ""
     @State private var schedule = ScheduleDraft()
@@ -181,10 +183,14 @@ struct ComposerBar: View {
         }
         .onChange(of: expanded) { _, e in
             if isHome { RealPet.shared.composer(expanded: e) }
+            onExpandedChange?(e)
         }
         .onChange(of: voice.phase) { _, phase in if isHome { RealPet.shared.mic(active: phase != .idle) } }
         .onAppear(perform: reset)
         .onReceive(NotificationCenter.default.publisher(for: .realStartVoice)) { _ in if isHome { startVoiceIfIdle() } }
+        // The Liste widget's +: this composer opens if the request is for it.
+        .onAppear(perform: takeNewCard)
+        .onReceive(NotificationCenter.default.publisher(for: .realNewCard)) { _ in takeNewCard() }
         // "Doğru mu anladım?": nothing was saved yet.
         .sheet(item: $voiceConfirm) { pending in
             VoiceConfirmSheet(pending: pending, onConfirm: { place in
@@ -193,6 +199,17 @@ struct ComposerBar: View {
                 text = pending.transcript
                 focus = .title
             })
+        }
+    }
+
+    /// The Liste widget's +: home's composer, or a category's, opens with the keyboard once its page is there.
+    private func takeNewCard() {
+        let mine: NewCardRequest.Target
+        if isHome { mine = .home } else if let id = defaultCategoryId { mine = .category(id) } else { return }
+        guard NewCardRequest.take(mine) else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            focus = .title
         }
     }
 
@@ -256,8 +273,8 @@ struct ComposerBar: View {
         .padding(.top, expanded ? 12 : 0)
         .padding(.bottom, expanded ? 6 : 0)
         .frame(minHeight: expanded ? 118 : 54)
-        // Open, it holds typed text: frosted glass, so the cards passing behind no longer read through the words.
-        .liquidGlass(shape, dim: expanded ? 0.2 : 0, frosted: expanded)
+        // Closed: the clear dock glass. Open: the shared open-composer glass (same as the planner + sheet).
+        .composerGlass(shape, open: expanded)
         // The closed bar no longer pulls up into Yaşam · Pano · Takvim (Me sits beside the brand, Pano beside the deck).
         .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { v in
             guard expanded, voice.phase == .idle, v.translation.height < -40,
@@ -278,7 +295,7 @@ struct ComposerBar: View {
                     } else if expanded {
                         Text(t("Aklında ne var?")).font(RealFont.inter(16)).foregroundStyle(Color(argb: 0xFF8E8E96))
                     } else {
-                        ShimmerText(text: RealPet.shared.placeholder ?? "Add to REAL")
+                        ShimmerText(text: RealPet.shared.placeholder ?? t("REAL'e ekle"))
                     }
                 }
                 TextField("", text: $text, axis: .vertical)
@@ -493,7 +510,7 @@ struct ComposerBar: View {
                 ForEach([30, 45, 60, 90, 120, 150, 180], id: \.self) { mins in
                     let selected = schedule.durationMinutes == mins
                     Button { schedule.durationMinutes = selected ? nil : mins } label: {
-                        Text("\(mins) min")
+                        Text(t("{0} dk", mins))
                             .font(RealFont.inter(10.5, selected ? .semibold : .regular))
                             .foregroundStyle(selected ? Color(argb: 0xFFDCE8FF) : Color(argb: 0xFFB0B0B8))
                             .padding(.horizontal, 7).padding(.vertical, 3)

@@ -110,18 +110,6 @@ enum Planner {
         return "\(label)\nFocus" + (count > 0 ? " (\(count))" : "")
     }
 
-    static func timeLabel(_ event: PlannerEvent) -> String {
-        if event.isDateOnly { return "All day" }
-        let start = RealDates.time(event.startMillis.date)
-        return event.endMillis.map { "\(start) – \(RealDates.time($0.date))" } ?? start
-    }
-
-    static func durationLabel(minutes: Int64) -> String {
-        let h = minutes / 60, m = minutes % 60
-        if h > 0 && m > 0 { return "\(h)h \(m)m" }
-        return h > 0 ? "\(h)h" : "\(m)m"
-    }
-
     /// "Çağrı Gül" -> "Çağrı"; with three or more words everything but the last one is kept.
     static func firstName(_ full: String) -> String? {
         let parts = full.split(whereSeparator: \.isWhitespace).map(String.init)

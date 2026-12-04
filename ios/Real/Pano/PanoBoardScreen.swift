@@ -29,8 +29,12 @@ struct PanoBoardScreen: View {
     /// Someone else's new blocks: a red outline and dot for a moment, then they fade (markOn).
     @State private var fresh: Set<String> = []
     @State private var markOn = false
+    @State private var showPeople = false
+    @State private var reporting: ReportRequest?
 
     private var board: PanoBoard? { pano.boards.first { $0.id == boardId } }
+    /// "Şikayet et" (inside block(_:) a local `t` is the transform).
+    private static var reportLabel: String { t("Şikayet et") }
 
     var body: some View {
         GeometryReader { geo in
@@ -67,6 +71,8 @@ struct PanoBoardScreen: View {
             see(pano.items(of: boardId))
             PanoStore.openBoard = boardId
             Task { await clearDelivered() }
+            // The blocked list decides which blocks are drawn.
+            Task { await RealConnections.shared.refresh() }
         }
         // An open board is read as it changes: blocks arriving while it is on screen are not news on home.
         .onChange(of: pano.items(of: boardId)) { _, items in see(items) }
@@ -85,6 +91,9 @@ struct PanoBoardScreen: View {
         .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in importPhoto(item) }
         .sheet(item: $editingText) { item in PanoTextEditor(item: item) }
+        // Deleted or left from Kişiler: the board screen closes behind the sheet.
+        .sheet(isPresented: $showPeople, onDismiss: { if board == nil { dismiss() } }) { if let board { PanoMembersSheet(board: board) } }
+        .reportSheet($reporting)
         .sheet(item: $contentRequest) { type in PanoContentFlow(type: type, onDone: addContent) }
         .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.item], onCompletion: importFile)
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
@@ -211,6 +220,14 @@ struct PanoBoardScreen: View {
                 }
             }
             .gesture(blockDrag(item), including: editing ? .all : .subviews)
+            // Someone else's block: a long press offers "Şikayet et" (BOARD_ITEM); once sent it is hidden here.
+            .contextMenu {
+                if !editing, let author = item.authorUid, let me = RealAuth.shared.account?.uid, author != me {
+                    Button(role: .destructive) {
+                        reporting = ReportRequest(target: .boardItem(boardId: boardId, itemId: item.id), name: item.authorName)
+                    } label: { Label(Self.reportLabel, systemImage: "flag") }
+                }
+            }
     }
 
     private func blockDrag(_ item: PanoItem) -> some Gesture {
@@ -256,13 +273,16 @@ struct PanoBoardScreen: View {
                     }
                     .accessibilityLabel(notifyOn ? t("Bildirimleri kapat") : t("Bildirimleri aç"))
                 }
-                HStack(spacing: 6) {
-                    Text(t("BEN")).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 28, height: 28).background(Circle().fill(Color(argb: 0xFF0C0C0E)))
-                    RealSymbol("plus", size: 12.6).foregroundStyle(.white.opacity(0.8))
+                Button { showPeople = true } label: {
+                    HStack(spacing: 6) {
+                        Text(t("BEN")).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+                            .frame(width: 28, height: 28).background(Circle().fill(Color(argb: 0xFF0C0C0E)))
+                        RealSymbol("plus", size: 12.6).foregroundStyle(.white.opacity(0.8))
+                    }
+                    .padding(.horizontal, 8).frame(height: 40)
+                    .liquidGlass(Capsule(), role: .chrome)
                 }
-                .padding(.horizontal, 8).frame(height: 40)
-                .liquidGlass(Capsule(), role: .chrome)
+                .buttonStyle(.plain)
                 .accessibilityLabel(t("Kişiler"))
             }
         }
@@ -505,6 +525,24 @@ struct PanoAddSheet: View {
     @Environment(ReminderStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let onAdd: (BoardBlockType, Int64?) -> Void
+    @State private var query = ""
+
+    /// Newest first; empty search shows the newest 40, a search looks through every card's title and content.
+    private var matches: [ReminderItem] {
+        let sorted = store.cards.sorted { $0.createdAt > $1.createdAt }
+        let q = Self.fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !q.isEmpty else { return Array(sorted.prefix(40)) }
+        return sorted.filter { r in
+            let content = [r.text, r.journal?.text ?? ""] + r.checklistItems.map(\.text)
+            return content.contains { Self.fold($0).contains(q) }
+        }
+    }
+
+    /// Case and Turkish letters ignored: ı/İ/I → i, ş → s, ğ → g, ü → u, ö → o, ç → c.
+    static func fold(_ s: String) -> String {
+        s.replacingOccurrences(of: "İ", with: "i").replacingOccurrences(of: "I", with: "i").replacingOccurrences(of: "ı", with: "i")
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US"))
+    }
 
     var body: some View {
         NavigationStack {
@@ -518,10 +556,25 @@ struct PanoAddSheet: View {
                 Section("REAL card") {
                     if store.cards.isEmpty {
                         Text(t("Bu telefonda kart yok.")).foregroundStyle(.secondary)
-                    }
-                    ForEach(store.cards.sorted { $0.createdAt > $1.createdAt }.prefix(40)) { r in
-                        Button { onAdd(.card, r.id) } label: {
-                            Text(r.text.isEmpty ? t("Boş not") : r.text).foregroundStyle(.white).lineLimit(1)
+                    } else {
+                        // Directly above the list: with 100+ cards the newest 40 are not enough.
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                            TextField(t("Kartlarda ara"), text: $query)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
+                            if !query.isEmpty {
+                                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                                    .buttonStyle(.plain).accessibilityLabel(t("Temizle"))
+                            }
+                        }
+                        let found = matches
+                        if found.isEmpty {
+                            Text(t("Sonuç yok")).foregroundStyle(.secondary)
+                        }
+                        ForEach(found) { r in
+                            Button { onAdd(.card, r.id) } label: {
+                                Text(r.text.isEmpty ? t("Boş not") : r.text).foregroundStyle(.white).lineLimit(1)
+                            }
                         }
                     }
                 }
@@ -536,6 +589,7 @@ struct PanoAddSheet: View {
                     row("GIF", "photo.on.rectangle") { onAdd(.gif, nil) }
                 }
             }
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Add to Pano")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(t("Kapat")) { dismiss() } } }

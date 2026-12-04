@@ -67,6 +67,8 @@ struct HomeBoardDeck: View {
     @State private var creating = false
     @State private var editing: PanoBoard?
     @State private var pressed: String?
+    @State private var reporting: ReportRequest?
+    @State private var blocking: BlockRequest?
 
     var body: some View {
         let unread = PanoSeen.shared.unread(pano)
@@ -78,16 +80,6 @@ struct HomeBoardDeck: View {
         let colors = PanoColors.colors(for: boards.map(\.id), chosen: boards.reduce(into: [:]) { $0[$1.id] = $1.color })
         let shown = expanded ? boards : Array(boards.prefix(max(previewCount, 1)))
         return VStack(spacing: 0) {
-            ForEach(pano.invites) { invite in
-                PanoDeckCard(title: invite.title, color: Color(argb: 0xFF1C1C20), ink: .white,
-                             pills: [t("{0} davet etti", invite.ownerName), t("Katılmak için dokun")], last: true)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        Task { @MainActor in if !(await pano.accept(invite)) { RealToast.shared.show(t("Davet kabul edilemedi. Biraz sonra tekrar dene.")) } }
-                    }
-                    .accessibilityAddTraits(.isButton)
-                    .padding(.bottom, 12)
-            }
             if boards.isEmpty {
                 PanoDeckCard(title: t("Yeni pano"), color: Color(argb: 0xFF1C1C20), ink: .white,
                              pills: [t("Kart, not, fotoğraf")], last: true)
@@ -122,6 +114,23 @@ struct HomeBoardDeck: View {
                 .foregroundStyle(Color(argb: 0xFFB7B7C0))
                 .padding(.vertical, 10)
             }
+            // Pending invites: one compact row each under "Tüm panolar"; joining brings the board into the deck.
+            if !pano.invites.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(pano.invites.enumerated()), id: \.element.id) { index, invite in
+                        if index > 0 { Rectangle().fill(.white.opacity(0.09)).frame(height: 0.5).padding(.leading, 30) }
+                        PanoInviteRow(invite: invite, onReport: {
+                            reporting = ReportRequest(target: .boardInvite(inviteId: invite.id), name: invite.ownerName)
+                        }, onBlock: {
+                            blocking = BlockRequest(target: .boardInvite(inviteId: invite.id),
+                                                    message: t("{0} sana bir daha kart gönderemez, seni panoya çağıramaz.", invite.ownerName))
+                        })
+                    }
+                }
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(argb: 0xFF1C1C20)))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.75))
+                .padding(.top, boards.isEmpty ? 12 : 2)
+            }
         }
         .padding(.bottom, 12)
         .sheet(isPresented: $creating) {
@@ -130,6 +139,11 @@ struct HomeBoardDeck: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onOpenBoard(board) }
             }
         }
+        // Blocks from people this account blocked are not drawn or counted, so the blocked list is read here too.
+        .task { await RealConnections.shared.refresh() }
+        // Reporting an invite also turns it down; blocking its owner cancels it.
+        .reportSheet($reporting) { r, _ in if case .boardInvite(let id) = r.target { pano.forgetInvite(id) } }
+        .blockConfirm($blocking) { r in if case .boardInvite(let id) = r.target { pano.forgetInvite(id) } }
         .sheet(item: $editing) { board in
             PanoCreateSheet(editing: board,
                             initialColor: PanoColors.palette.firstIndex(of: colors[board.id] ?? PanoColors.sand) ?? 0,
@@ -161,6 +175,64 @@ struct HomeBoardDeck: View {
             .accessibilityAction(named: t("Panoyu düzenle")) { if owner { editing = board } }
             .zIndex(Double(index))
             .modifier(StackPin(index: index, count: count))
+    }
+}
+
+/// A board someone invited this account to, as a row under the home deck: red dot, the board's title, "{0} seni
+/// davet etti" (and, from someone not in Kişilerim, that it came by e-mail), then Reddet, Katıl and ⋯ (Şikayet et /
+/// Engelle).
+private struct PanoInviteRow: View {
+    @Environment(PanoStore.self) private var pano
+    let invite: PanoInvite
+    let onReport: () -> Void
+    let onBlock: () -> Void
+    @State private var busy = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle().fill(Color(argb: 0xFFFF453A)).frame(width: 7, height: 7)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(invite.title).font(RealFont.inter(15, .semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(t("{0} seni davet etti", invite.ownerName)).font(RealFont.inter(12.5)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                if !invite.known {
+                    Text(t("Kişilerim'de değil · e-postayla")).font(RealFont.inter(12)).foregroundStyle(Color(argb: 0xFFE8A598)).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                Button { decline() } label: {
+                    Text(t("Reddet")).font(RealFont.inter(13, .medium)).foregroundStyle(.white.opacity(0.75))
+                        .padding(.horizontal, 6).frame(height: 32).contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+                Button { accept() } label: {
+                    Text(t("Katıl")).font(RealFont.inter(13, .semibold)).foregroundStyle(.black)
+                        .padding(.horizontal, 14).frame(height: 32).background(Capsule().fill(.white))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.96))
+            }
+            .disabled(busy)
+            .opacity(busy ? 0.5 : 1)
+            SafetyMoreMenu(size: 30, onReport: onReport, onBlock: onBlock)
+        }
+        .padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 10)
+    }
+
+    private func accept() {
+        busy = true
+        Task { @MainActor in
+            // accept() drops the invite and syncs the boards, so the board comes into the deck.
+            if !(await pano.accept(invite)) { RealToast.shared.show(t("Davet kabul edilemedi. Biraz sonra tekrar dene.")) }
+            busy = false
+        }
+    }
+
+    private func decline() {
+        busy = true
+        Task { @MainActor in
+            if !(await pano.decline(invite)) { RealToast.shared.show(t("Davet reddedilemedi. Biraz sonra tekrar dene.")) }
+            busy = false
+        }
     }
 }
 

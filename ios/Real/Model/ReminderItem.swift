@@ -280,6 +280,10 @@ struct ReminderItem: Codable, Identifiable, Hashable {
     /// Who added it; shown bottom-right when it is someone else.
     var sharedAuthorUid: String? = nil
     var sharedAuthorName: String? = nil
+    /// A card someone sent to this account: the sender's name and the share it came from (set by the server on
+    /// delivery, kept through sync). The card detail shows who sent it, with Şikayet et and Engelle.
+    var sentBy: String? = nil
+    var shareOrigin: String? = nil
     /// Ayraç: not a card but a divider line in its category's list; `text` is its title (may be empty). It sits at its
     /// `createdAt` among the cards and stays out of every other list, count, alert and share.
     var isDivider = false
@@ -478,7 +482,7 @@ extension ReminderItem {
              customCategoryId, isChecklist, checklistItems, sendImmediateNotification, referenceUrl,
              gradientBlendFraction, customSolidColorArgb, useDarkText, attachments, journal, mood, location,
              cardStack, voiceRecordings, musicBlocks, mediaBlocks, gameBlocks, cardPeople, repeatWeekdaysMask, repeatUntilEpochDay, repeatSkippedEpochDays, durationMinutes, people, contentBlockOrder, contentBlockLayout, plannerColorIndex,
-             endAt, earlyAlertMinutes, isAlarm, locationTrigger, sharedCardId, sharedAuthorUid, sharedAuthorName, isDivider, completionNote, checkRequest
+             endAt, earlyAlertMinutes, isAlarm, locationTrigger, sharedCardId, sharedAuthorUid, sharedAuthorName, sentBy, shareOrigin, isDivider, completionNote, checkRequest
     }
 
     init(from decoder: Decoder) throws {
@@ -530,6 +534,8 @@ extension ReminderItem {
         sharedCardId = try c.decodeIfPresent(String.self, forKey: .sharedCardId)
         sharedAuthorUid = try c.decodeIfPresent(String.self, forKey: .sharedAuthorUid)
         sharedAuthorName = try c.decodeIfPresent(String.self, forKey: .sharedAuthorName)
+        sentBy = ((try? c.decodeIfPresent(String.self, forKey: .sentBy)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
+        shareOrigin = (try? c.decodeIfPresent(String.self, forKey: .shareOrigin)) ?? nil
         isDivider = try c.decodeIfPresent(Bool.self, forKey: .isDivider) ?? false
         completionNote = (try c.decodeIfPresent(String.self, forKey: .completionNote)).flatMap { $0.isEmpty ? nil : $0 }
         checkRequest = try? c.decodeIfPresent(CheckRequest.self, forKey: .checkRequest)
@@ -629,9 +635,12 @@ func filterAndSortReminders(_ reminders: [ReminderItem], colorFilter: Int? = nil
             return a.createdAt > b.createdAt
         }
     case .reminderTime:
+        // "Tarihi en yakın üstte": by due (the alert, else the planned day, else today in the 24-hour bucket), not
+        // by the alert alone; a planned-day card used to fall among the undated ones.
         result.sort { a, b in
-            if (a.alertAt == nil) != (b.alertAt == nil) { return a.alertAt != nil }
-            if let x = a.alertAt, let y = b.alertAt, x != y { return x < y }
+            let x = HomeOrder.due(a, now: now, calendar: calendar), y = HomeOrder.due(b, now: now, calendar: calendar)
+            if (x == nil) != (y == nil) { return x != nil }
+            if let x, let y, x != y { return x < y }
             return a.createdAt > b.createdAt
         }
     }

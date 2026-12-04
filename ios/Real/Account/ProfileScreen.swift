@@ -83,7 +83,6 @@ enum Achievements {
             rewards: ["sunglasses", "real-gunes", "real-yuvarlak-gunes"], stamp: true),
         Def(id: "tam-zamaninda", group: .cards, title: "Tam zamanında", detail: "Varınca hatırlatıcısıyla 5 kart", goal: 5,
             rewards: ["goggles", "real-sikica-kapali"], counted: false),
-        Def(id: "yil-1", group: .cards, title: "1 yıl REAL", detail: "REAL'de bir yılını tamamla", goal: 365, rewards: [], stamp: true),
         Def(id: "ruh-ilk", group: .life, title: "İlk ruh hali", detail: "Bir karta ruh halini ekle", goal: 1, rewards: ["duck", "real-gulen"]),
         Def(id: "ruh-7", group: .life, title: "Ruh hali", detail: "7 farklı günde ruh halini kaydet", goal: 7, rewards: ["real-uzgun"]),
         Def(id: "okur", group: .life, title: "Okur", detail: "Bir kitabı bitir", goal: 1, rewards: ["real-kalin-kare"], counted: false),
@@ -147,7 +146,6 @@ enum Achievements {
         let moodDays = Set(cards.filter { $0.mood != nil }.map { key(date($0.createdAt)) }).count
         let days = Set(UserDefaults.standard.stringArray(forKey: daysKey) ?? [])
         let run = max(UserDefaults.standard.integer(forKey: bestKey), streak(ending: Date(), in: days))
-        let joinedDays = joinedAt.map { max(0, Int(Date().timeIntervalSince($0) / 86_400)) } ?? 0
         // "Cities" without a city field: places at least ~20 km apart (0.2° grid cells).
         let regions = Set(cards.compactMap { c -> String? in
             guard let lat = c.location?.latitude, let lng = c.location?.longitude else { return nil }
@@ -163,7 +161,7 @@ enum Achievements {
             "karta-sarki": cards.filter { !$0.musicBlocks.isEmpty }.count, "karta-konum": cards.filter { $0.location != nil }.count,
             "gun-7": run, "gun-30": run, "gun-100": run,
             "tamam-25": completed, "tamam-100": completed, "tamam-1000": completed,
-            "gezgin": regions, "yil-1": joinedDays,
+            "gezgin": regions,
             "ruh-ilk": cards.filter { $0.mood != nil }.count, "ruh-7": moodDays,
             "yilbasi": newYear ? 1 : 0
         ]
@@ -204,19 +202,74 @@ enum Achievements {
 
 private enum CardTier { case tester, pro, member }
 
-private struct Stamp: Identifiable { let id: String, big: String, small: String, color: Color, tilt: Double }
+/// A card stamp, drawn as a round seal: `big` and `small` in the middle, `ring` around the edge (always English).
+private struct Stamp: Identifiable { let id: String, big: String, small: String, ring: String, color: Color, tilt: Double }
 
 private func stampFor(_ id: String) -> Stamp? {
     switch id {
-    case "gun-100": return Stamp(id: id, big: "100", small: "GÜN", color: Color(argb: 0xFF8ED9B6), tilt: 6)
-    case "tamam-1000": return Stamp(id: id, big: "1000", small: "KART", color: Color(argb: 0xFF8FA8E6), tilt: -4)
-    case "gezgin": return Stamp(id: id, big: "10", small: "ŞEHİR", color: Color(argb: 0xFF78C9F2), tilt: 9)
-    case "yil-1": return Stamp(id: id, big: "1", small: "YIL", color: Color(argb: 0xFFC9C9D0), tilt: -10)
-    case "kitap-kurdu": return Stamp(id: id, big: "10", small: "KİTAP", color: Color(argb: 0xFFDAB7F3), tilt: 5)
-    case "tester": return Stamp(id: id, big: "T", small: "TEST", color: Color(argb: 0xFFE5B84D), tilt: 4)
-    case "kurucu-ekip": return Stamp(id: id, big: "K", small: "KURUCU", color: Color(argb: 0xFF5FD3A0), tilt: -7) // admin panel: "Kurucu Üye"
-    case "hata-avcisi": return Stamp(id: id, big: "H", small: "HATA", color: Color(argb: 0xFFF48FAE), tilt: 7)
+    case "gun-100": return Stamp(id: id, big: "100", small: "DAYS", ring: "100 DAYS · IN A ROW · REAL ·", color: Color(argb: 0xFF8ED9B6), tilt: 6)
+    case "tamam-1000": return Stamp(id: id, big: "1000", small: "CARDS", ring: "1000 CARDS · DONE · REAL ·", color: Color(argb: 0xFF8FA8E6), tilt: -4)
+    case "gezgin": return Stamp(id: id, big: "10", small: "CITIES", ring: "EXPLORER · 10 CITIES · REAL ·", color: Color(argb: 0xFF78C9F2), tilt: 9)
+    case "kitap-kurdu": return Stamp(id: id, big: "10", small: "BOOKS", ring: "BOOKWORM · REAL · 10 BOOKS ·", color: Color(argb: 0xFFDAB7F3), tilt: 5)
+    case "tester": return Stamp(id: id, big: "T", small: "TEST", ring: "TEST TEAM · REAL · TEST ·", color: Color(argb: 0xFFE5B84D), tilt: 4)
+    case "kurucu-ekip": return Stamp(id: id, big: "F", small: "FOUNDER", ring: "FOUNDING MEMBER · REAL · F ·", color: Color(argb: 0xFF5FD3A0), tilt: -7) // admin panel: "Kurucu Üye"
+    case "hata-avcisi": return Stamp(id: id, big: "B", small: "BUGS", ring: "BUG HUNTER · REAL · B ·", color: Color(argb: 0xFFF48FAE), tilt: 7)
     default: return nil
+    }
+}
+
+private let yearColors: [Color] = ([0xFFE9C46A, 0xFF9FD3E6, 0xFFF2A07B, 0xFFB9E68F, 0xFFD7B3F5] as [UInt32]).map { Color(argb: $0) }
+
+/// The stamp of the year the person joined in. REAL's first year runs 10 Sep 2026 – 10 Sep 2027 and each later year
+/// turns on 11 September, so 11 Sep 2027 is "2ND YEAR". Accounts from before the start count as the first year.
+private func yearStamp(_ joinedAt: Date?) -> Stamp {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "Europe/Istanbul") ?? .current
+    let turn = cal.date(from: DateComponents(year: 2026, month: 9, day: 11)) ?? .distantPast
+    let years = joinedAt.map { cal.dateComponents([.year], from: turn, to: cal.startOfDay(for: $0)).year ?? 0 } ?? 0
+    let n = 1 + max(0, years)
+    let from = 2025 + n
+    let ring = n == 1 ? "REAL · FIRST YEAR · \(from) — \(from + 1) ·" : "REAL · YEAR \(n) · \(from) — \(from + 1) ·"
+    let suffix = (11...13).contains(n % 100) ? "TH" : [1: "ST", 2: "ND", 3: "RD"][n % 10] ?? "TH"
+    return Stamp(id: "year", big: "\(n)\(suffix)", small: "YEAR", ring: ring, color: yearColors[(n - 1) % yearColors.count], tilt: -6)
+}
+
+/// The seal, drawn on a 120-unit grid like Android's StampBadge (draft A · Mühür): three rings, the words around the
+/// edge starting at the left, the number and the word inside.
+private struct StampSeal: View {
+    let stamp: Stamp
+    var size: CGFloat = 54
+
+    var body: some View {
+        Canvas { ctx, box in
+            let u = min(box.width, box.height) / 120
+            let c = CGPoint(x: box.width / 2, y: box.height / 2)
+            func ring(_ r: CGFloat, _ width: CGFloat, _ color: Color) {
+                ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(color), lineWidth: width * u)
+            }
+            ring(57 * u, 3, stamp.color)
+            ring(53 * u, 1, stamp.color.opacity(0.7))
+            ring(38 * u, 1.4, stamp.color)
+            // Each letter stands upright on the circle, spread evenly around it, read clockwise from the left.
+            let letters = Array(stamp.ring)
+            let step = 2 * Double.pi / Double(max(1, letters.count))
+            for (i, ch) in letters.enumerated() {
+                let a = Double.pi + step * (Double(i) + 0.5)
+                var g = ctx
+                g.translateBy(x: c.x + cos(a) * 46 * u, y: c.y + sin(a) * 46 * u)
+                g.rotate(by: .radians(a + .pi / 2))
+                g.draw(Text(String(ch)).font(.system(size: 11 * u, weight: .medium, design: .monospaced)).foregroundColor(stamp.color),
+                       at: .zero, anchor: .center)
+            }
+            let bigSize: CGFloat = stamp.big.count >= 4 ? 26 : stamp.big.count == 3 ? 32 : 40
+            ctx.draw(Text(stamp.big).font(.system(size: bigSize * u, weight: .bold)).foregroundColor(stamp.color),
+                     at: CGPoint(x: c.x, y: c.y + 6 * u - bigSize * 0.36 * u), anchor: .center)
+            ctx.draw(Text(stamp.small).font(.system(size: 11 * u, weight: .medium, design: .monospaced)).tracking(1.3 * u).foregroundColor(stamp.color),
+                     at: CGPoint(x: c.x, y: c.y + 20 * u), anchor: .center)
+        }
+        .frame(width: size, height: size)
+        .rotationEffect(.degrees(stamp.tilt))
+        .accessibilityElement().accessibilityLabel("\(stamp.big) \(stamp.small)")
     }
 }
 
@@ -243,7 +296,6 @@ struct ProfileScreen: View {
     @AppStorage("profile_photo_revision") private var revision: Double = 0
     @AppStorage("profile_title") private var titleId: String = ""
     @State private var access = ProAccess.shared
-    @State private var progress: [Achievements.Progress] = []
     @State private var titles: [Achievements.Title] = []
     @State private var granted: [String] = []
     @State private var showEditor = false
@@ -251,7 +303,6 @@ struct ProfileScreen: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var showTitles = false
     @State private var showCard = false
-    @State private var showAchievements = false
 
     private var name: String { store.ownerName.trimmingCharacters(in: .whitespaces).isEmpty ? t("Kullanıcı") : store.ownerName }
     private var photo: Bool { ProfilePhotoStore.kind == "photo" && ProfilePhotoStore.load() != nil }
@@ -261,11 +312,11 @@ struct ProfileScreen: View {
         return .member
     }
     private var joinedAt: Date? { Auth.auth().currentUser?.metadata.creationDate }
-    // Admin stamps only while achievements are paused (their stamps came from `progress`).
+    // The joining-year stamp first, then the stamps an admin gave (achievement stamps are paused).
     private var stamps: [Stamp] {
         var ids: [String] = []
         for id in granted where !ids.contains(id) { ids.append(id) }
-        return ids.compactMap(stampFor)
+        return [yearStamp(joinedAt)] + ids.compactMap(stampFor)
     }
     private var allTitles: [Achievements.Title] {
         granted.compactMap { id in adminTitles[id].map { Achievements.Title(id: "admin-" + id, label: $0, rule: "", earned: true) } } + titles
@@ -297,7 +348,6 @@ struct ProfileScreen: View {
                 .padding(.horizontal, 20)
                 compactCard(background).onTapGesture { showCard = true }
                     .accessibilityAddTraits(.isButton).accessibilityLabel(t("Üye kartını aç"))
-                // Achievements are paused for now: achievementSummary / achievementsView stay below, unused.
             }
             .padding(.bottom, 32)
         }
@@ -305,8 +355,7 @@ struct ProfileScreen: View {
         .id(revision)
         .task {
             Achievements.recordOpen()
-            let result = Achievements.evaluate(cards: store.cards, joinedAt: joinedAt)
-            progress = result.progress; titles = result.titles
+            titles = Achievements.evaluate(cards: store.cards, joinedAt: joinedAt).titles
             _ = try? await access.refresh()
             if let data = try? await RealBackend.request("/api/access/v1/stamps", timeout: 15),
                let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -412,20 +461,6 @@ struct ProfileScreen: View {
         }
     }
 
-    private func stampBadge(_ s: Stamp, size: CGFloat = 54) -> some View {
-        let k = size / 54
-        return ZStack {
-            Circle().fill(cardInk)
-            Circle().strokeBorder(s.color, lineWidth: 2 * k)
-            Circle().strokeBorder(s.color.opacity(0.7), lineWidth: 0.8).padding(4 * k)
-            VStack(spacing: 0) {
-                Text(s.big).font(.system(size: (s.big.count >= 4 ? 11 : 15) * k, weight: .heavy)).foregroundStyle(s.color)
-                if size >= 44 { Text(s.small).font(mono(6.5)).tracking(0.8).foregroundStyle(s.color) }
-            }
-        }
-        .frame(width: size, height: size).rotationEffect(.degrees(s.tilt))
-    }
-
     private func compactCard(_ background: Color) -> some View {
         HStack(spacing: 14) {
             ZStack(alignment: .top) { tierArt(tier, background); figure(width: 74) }
@@ -433,9 +468,7 @@ struct ProfileScreen: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(tierLabel(tier)).font(mono(10)).tracking(1.4).foregroundStyle(tierAccent(tier))
                 Text(tierName(tier)).font(RealFont.inter(20, .bold)).foregroundStyle(.white)
-                if !stamps.isEmpty {
-                    HStack(spacing: -10) { ForEach(stamps.prefix(3)) { stampBadge($0, size: 36) } }
-                }
+                HStack(spacing: -8) { ForEach(stamps.prefix(3)) { StampSeal(stamp: $0, size: 40) } }
             }
             Spacer(minLength: 0)
             ActionIcon(.chevronRight, color: faint, size: 18)
@@ -445,46 +478,6 @@ struct ProfileScreen: View {
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(line, lineWidth: 1))
         .padding(.horizontal, 20)
         .contentShape(Rectangle())
-    }
-
-    private var achievementSummary: some View {
-        let counted = progress.filter(\.def.counted)
-        let earned = Array(counted.filter(\.done).suffix(3))
-        let next = counted.filter { !$0.done }.max { Double($0.now) / Double($0.def.goal) < Double($1.now) / Double($1.def.goal) }
-        let shown = earned + (next.map { [$0] } ?? [])
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(t("Başarımlar")).font(RealFont.inter(19, .bold)).foregroundStyle(.white)
-                Spacer()
-                Button { showAchievements = true } label: {
-                    Text(t("Tümü · {0} / {1}", counted.filter(\.done).count, counted.count)).font(RealFont.inter(14, .semibold))
-                        .foregroundStyle(.white).padding(.vertical, 10)
-                }
-                .buttonStyle(.plain)
-            }
-            HStack(alignment: .top, spacing: 10) {
-                ForEach(shown) { p in
-                    VStack(spacing: 8) {
-                        ZStack {
-                            if p.done {
-                                Circle().fill(Color(argb: 0xFF3E6E62))
-                                ActionIcon(.check, color: Color(argb: 0xFF8ED9B6), size: 26)
-                            } else {
-                                Circle().strokeBorder(Color(argb: 0xFF55555E), lineWidth: 1.5)
-                                Text("\(p.now)/\(p.def.goal)").font(RealFont.inter(13, .bold)).foregroundStyle(muted)
-                            }
-                        }
-                        .frame(width: 64, height: 64)
-                        Text(t(p.def.title)).font(RealFont.inter(12)).multilineTextAlignment(.center)
-                            .foregroundStyle(p.done ? Color(argb: 0xFFC9C9D0) : faint)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .onTapGesture { showAchievements = true }
-                }
-                ForEach(0..<max(0, 4 - shown.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
-            }
-        }
-        .padding(.horizontal, 20)
     }
 
     private var titleSheet: some View {
@@ -520,6 +513,36 @@ struct ProfileScreen: View {
         .buttonStyle(.plain).disabled(!enabled)
     }
 
+    /// The stamps as on the back of Android's card: the joining year large, the rest under it in rows of three,
+    /// with dashed rings for the ones still to come.
+    private var stampsPanel: some View {
+        let rest = Array(stamps.dropFirst().prefix(6))
+        let slots: [Stamp?] = rest + Array(repeating: nil, count: (rest.count > 3 ? 6 : 3) - rest.count)
+        return VStack(spacing: 10) {
+            HStack {
+                Text(t("DAMGALAR")).font(mono(11)).tracking(1.4).foregroundStyle(faint)
+                Spacer()
+                Text("\(stamps.count)").font(mono(11)).foregroundStyle(faint)
+            }
+            if let first = stamps.first { StampSeal(stamp: first, size: 104).padding(.vertical, 10) }
+            ForEach(Array(stride(from: 0, to: slots.count, by: 3)), id: \.self) { start in
+                HStack {
+                    ForEach(start..<start + 3, id: \.self) { i in
+                        Group {
+                            if let s = slots[i] { StampSeal(stamp: s, size: 60) }
+                            else { Circle().strokeBorder(Color(argb: 0xFF3A3A42), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])) }
+                        }
+                        .frame(width: 60, height: 60).frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+        .padding(20)
+        .background(Color(argb: 0xFF141418), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(line, lineWidth: 1))
+        .padding(.horizontal, 20)
+    }
+
     private func cardView(_ background: Color) -> some View {
         let joined = joinedAt.map { DateFormatter.localizedString(from: $0, dateStyle: .medium, timeStyle: .none).uppercased() }
         return ScrollView {
@@ -541,9 +564,6 @@ struct ProfileScreen: View {
                         Text(name).font(RealFont.inter(30, .bold)).foregroundStyle(.white)
                         if let titleLabel { Text(titleLabel.uppercased()).font(mono(12)).tracking(1).foregroundStyle(muted) }
                     }
-                    if !stamps.isEmpty {
-                        HStack(spacing: -12) { ForEach(stamps.prefix(3)) { stampBadge($0) } }
-                    }
                     HStack {
                         Text(joined.map { t("KATILDI · {0}", $0) } ?? "").font(mono(10)).foregroundStyle(faint)
                         Spacer()
@@ -554,69 +574,10 @@ struct ProfileScreen: View {
                 .background(cardInk, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(line, lineWidth: 1))
                 .padding(.horizontal, 20)
+                stampsPanel
             }
             .padding(.bottom, 32)
         }
         .background(Color.black.ignoresSafeArea())
-    }
-
-    private var achievementsView: some View {
-        let counted = progress.filter(\.def.counted)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                header(t("Başarımlar")) { showAchievements = false }.padding(.bottom, 10)
-                HStack {
-                    Text(t("Başarımlar")).font(RealFont.inter(19, .bold)).foregroundStyle(.white)
-                    Spacer()
-                    Text("\(counted.filter(\.done).count) / \(counted.count)").font(mono(14)).foregroundStyle(muted)
-                }
-                .padding(.horizontal, 20)
-                Text(t("Başarımlar REAL'i kullandıkça kendiliğinden sayılır; bitenler avatar düzenleyicide yeni parçalar açar."))
-                    .font(RealFont.inter(13)).foregroundStyle(muted).padding(.horizontal, 20)
-                ForEach(Achievements.Group.allCases, id: \.self) { group in
-                    let rows = progress.filter { $0.def.group == group }
-                    if !rows.isEmpty {
-                        Text(t(group.rawValue)).font(mono(11)).tracking(1.4).foregroundStyle(faint).padding(.horizontal, 20).padding(.top, 8)
-                        ForEach(rows) { achievementRow($0).padding(.horizontal, 20) }
-                    }
-                }
-            }
-            .padding(.bottom, 32)
-        }
-        .background(Color.black.ignoresSafeArea())
-    }
-
-    private func achievementRow(_ p: Achievements.Progress) -> some View {
-        let fraction = p.def.goal > 0 ? Double(p.now) / Double(p.def.goal) : 0
-        return HStack(spacing: 14) {
-            ZStack {
-                if p.done {
-                    Circle().fill(Color(argb: 0xFF3E6E62))
-                    ActionIcon(.check, color: Color(argb: 0xFF8ED9B6), size: 22)
-                } else {
-                    Circle().strokeBorder(Color(argb: 0xFF55555E), lineWidth: 1.5)
-                    Text(p.def.counted ? "\(Int(fraction * 100))%" : "…").font(RealFont.inter(11, .bold)).foregroundStyle(muted)
-                }
-            }
-            .frame(width: 44, height: 44)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(t(p.def.title)).font(RealFont.inter(15, .semibold)).foregroundStyle(.white)
-                Text(t(p.def.detail)).font(RealFont.inter(13)).foregroundStyle(muted)
-                if p.def.counted && !p.done {
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(line)
-                            Capsule().fill(Color(argb: 0xFFF4F4F6)).frame(width: geo.size.width * min(1, fraction))
-                        }
-                    }
-                    .frame(height: 6)
-                }
-            }
-            Spacer(minLength: 0)
-            Text(p.def.counted ? "\(p.now) / \(p.def.goal)" : t("Yakında")).font(mono(12)).foregroundStyle(p.def.counted ? muted : faint)
-        }
-        .padding(14)
-        .background(Color(argb: 0xFF111113), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color(argb: 0xFF222226), lineWidth: 1))
     }
 }

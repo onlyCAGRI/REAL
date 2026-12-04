@@ -277,6 +277,7 @@ struct CategoryEditorSheet: View {
         } else if var c = existing {
             c.name = name.trimmingCharacters(in: .whitespaces)
             c.description = description.trimmingCharacters(in: .whitespacesAndNewlines)
+            RealCloudSync.noteDescription(categoryId: c.id, old: existing?.description ?? "", new: c.description)
             c.iconKey = icon.rawValue
             c.accentStart = start ?? 2
             c.accentEnd = end

@@ -29,8 +29,9 @@ final class RealConnections {
                 (i["id"] as? String).map { Invite(id: $0, expiresAt: (i["expiresAt"] as? NSNumber)?.int64Value ?? 0) }
             }
             blocked = ((o["blocked"] as? [[String: Any]]) ?? []).compactMap { c in
-                (c["uid"] as? String).map { Person(uid: $0, name: c["name"] as? String ?? "REAL user") }
+                (c["uid"] as? String).map { Person(uid: $0, name: (c["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? t("REAL kullanıcısı")) }
             }
+            RealSafety.shared.blockedUids = Set(blocked.map(\.uid))
             error = nil
         } catch { self.error = RealBackend.message(for: error) }
     }
@@ -54,10 +55,13 @@ final class RealConnections {
         await refresh()
     }
 
-    func unblock(_ uid: String) async {
+    /// Lifts a block (the person need not be a connection). False when the server could not be reached.
+    @discardableResult
+    func unblock(_ uid: String) async -> Bool {
         let path = "/api/connections/v1/people/" + (uid.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? uid) + "/block"
-        _ = try? await RealBackend.request(path, method: "DELETE", body: Data("{}".utf8))
+        let ok = (try? await RealBackend.request(path, method: "DELETE", body: Data("{}".utf8))) != nil
         await refresh()
+        return ok
     }
 
     /// Who sent the invite (before accepting).
@@ -208,6 +212,7 @@ struct PeopleScreen: View {
     @State private var inviteURL: URL?
     @State private var confirm: RealConnections.Person?
     @State private var editing: ContactDraft?
+    @State private var reporting: ReportRequest?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -324,9 +329,11 @@ struct PeopleScreen: View {
         .sheet(item: $editing) { draft in
             ContactEditorSheet(draft: draft)
         }
+        .sheet(item: $reporting) { ReportSheet(request: $0) }
         .confirmationDialog(confirm?.name ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible) {
             if let p = confirm {
                 Button(t("Kişilerden çıkar"), role: .destructive) { Task { await connections.remove(p.uid, block: false) } }
+                Button(t("Şikayet et")) { reporting = ReportRequest(target: .person(uid: p.uid), name: p.name) }
                 Button(t("Engelle"), role: .destructive) { Task { await connections.remove(p.uid, block: true) } }
                 Button(t("Vazgeç"), role: .cancel) {}
             }

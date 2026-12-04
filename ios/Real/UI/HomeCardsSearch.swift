@@ -7,6 +7,8 @@ import UIKit
 struct HomeCardsSearchTitle<Trailing: View>: View {
     @Binding var open: Bool
     @Binding var query: String
+    /// A short note beside the title in the sort hint's style ("Yaklaşan 2" while cards rise).
+    var note: String? = nil
     @ViewBuilder var trailing: () -> Trailing
     @State private var drag: CGFloat = 0
     @AppStorage("home_cards_search_swipe_hint") private var hinted = false
@@ -56,6 +58,10 @@ struct HomeCardsSearchTitle<Trailing: View>: View {
                     // A context card is waiting on top of the list: its colour dot sits right beside the title.
                     if let type = ContextCardPresence.shared.activeType {
                         Circle().fill(type.accent).frame(width: 7, height: 7)
+                    }
+                    if let note {
+                        Text(note).font(RealFont.inter(13, .medium)).foregroundStyle(Color(argb: 0xFFB8B9C2))
+                            .transition(.opacity)
                     }
                 }
                 // Only the title itself pulls (not the empty row beside it).

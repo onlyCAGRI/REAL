@@ -43,8 +43,14 @@ enum I18n {
         Locale(identifier: isEnglish ? "en_US" : "tr_TR")
     }
 
+    /// iOS-only texts live in the String Catalog (Resources/Strings.xcstrings, Turkish keys); read from its English
+    /// table whatever language the bundle itself runs in.
+    private static let catalogEnglish: Bundle? = Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:))
+
     static func translate(_ tr: String) -> String {
-        isEnglish ? (dictionary[tr] ?? tr) : tr
+        guard isEnglish else { return tr }
+        if let english = dictionary[tr] { return english }
+        return catalogEnglish?.localizedString(forKey: tr, value: tr, table: "Strings") ?? tr
     }
 }
 

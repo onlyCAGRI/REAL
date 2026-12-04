@@ -6,8 +6,9 @@ import AppIntents
 import ActivityKit
 
 /// RealAlarm.kt on iOS. An alarm card rings as a system alarm (AlarmKit, iOS 26+): it breaks through silent mode
-/// and Focus and shows Apple's alarm UI with our title, colour, "Kapat" and "Aç". "Aç" — or the alarm going off
-/// while REAL is open — brings up REAL's own alarm page ([AlarmScreen]), which rings until it is slid away.
+/// and Focus and shows Apple's alarm UI with our title, the alarm orange, "Ertele · N dk" and "Kapat". Ertele starts a
+/// countdown that REAL draws on the Lock Screen and in the Dynamic Island (RealWidgets/AlarmLiveActivity.swift).
+/// An alarm going off while REAL is open brings up REAL's own alarm page ([AlarmScreen]) instead.
 /// Before iOS 26 an alarm card falls back to a time-sensitive notification.
 enum RealAlarmSettings {
     static let snoozeChoices = [5, 10, 15, 20]
@@ -62,18 +63,23 @@ final class AlarmCenter {
     /// The slide: 0 = start (full volume) … 1 = end (silent).
     func slide(_ progress: Double) { tone.volume = Float((1 - progress) * (1 - progress)) }
 
+    /// Slid to stop: the sound ends, the page stays to offer "Tamamla" / "Kapat".
+    func silence() { tone.stop() }
+
+    /// The page goes away (and the sound, if it was still on).
     func stop() {
         tone.stop()
         ringing = nil
     }
 
-    /// Rings again after the snooze length (a system alarm on iOS 26+, otherwise a notification).
-    func snooze() -> Date {
-        let at = Date().addingTimeInterval(TimeInterval(RealAlarmSettings.snoozeMinutes * 60))
+    /// Rings again after `minutes` (default: the Settings length). On iOS 26+ a system alarm counting down, shown on
+    /// the Lock Screen and in the Dynamic Island; otherwise a notification.
+    func snooze(minutes: Int = RealAlarmSettings.snoozeMinutes) -> Date {
+        let at = Date().addingTimeInterval(TimeInterval(minutes * 60))
         if let alarm = ringing {
             var again = alarm
             again.at = EpochMillis(at.timeIntervalSince1970 * 1000)
-            if #available(iOS 26.0, *), RealAlarmKit.authorized { RealAlarmKit.scheduleSnooze(again) }
+            if #available(iOS 26.0, *), RealAlarmKit.authorized { RealAlarmKit.scheduleSnooze(again, minutes: minutes) }
             else { NotificationScheduler.scheduleAlarmFallback(again) }
         }
         stop()
@@ -82,11 +88,6 @@ final class AlarmCenter {
 }
 
 // MARK: AlarmKit
-
-@available(iOS 26.0, *)
-struct RealAlarmMetadata: AlarmMetadata {
-    var reminderId: Int64
-}
 
 @available(iOS 26.0, *)
 enum RealAlarmKit {
@@ -117,31 +118,47 @@ enum RealAlarmKit {
         }
     }
 
-    static func scheduleSnooze(_ alarm: RingingAlarm) { add(alarm, index: snoozeIndex) }
+    /// Snoozed from REAL's page: a countdown that starts now, so the Lock Screen shows it like a snooze from the
+    /// system alarm.
+    static func scheduleSnooze(_ alarm: RingingAlarm, minutes: Int) { add(alarm, index: snoozeIndex, countdown: minutes) }
 
-    private static func add(_ alarm: RingingAlarm, index: Int) {
+    /// countdown: minutes from now (a snooze); nil rings at `alarm.at`.
+    private static func add(_ alarm: RingingAlarm, index: Int, countdown: Int? = nil) {
         let id = uuid(alarm.id, index)
         remember(alarm, for: id)
+        let snooze = RealAlarmSettings.snoozeMinutes
         let stop = AlarmButton(text: "\(t("Kapat"))", textColor: .white, systemImageName: "stop.fill")
-        let open = AlarmButton(text: "\(t("Aç"))", textColor: .white, systemImageName: "arrow.up.forward.app")
-        let alert = AlarmPresentation.Alert(title: "\(alarm.title)", stopButton: stop, secondaryButton: open, secondaryButtonBehavior: .custom)
-        let attributes = AlarmAttributes<RealAlarmMetadata>(presentation: AlarmPresentation(alert: alert),
-                                                            metadata: RealAlarmMetadata(reminderId: alarm.id), tintColor: alarm.color)
+        let later = AlarmButton(text: "\(t("Ertele · {0} dk", snooze))", textColor: .white, systemImageName: "zzz")
+        let alert = AlarmPresentation.Alert(title: "\(alarm.title)", stopButton: stop, secondaryButton: later, secondaryButtonBehavior: .countdown)
+        let presentation = AlarmPresentation(alert: alert, countdown: AlarmPresentation.Countdown(title: "\(t("Ertelendi"))", pauseButton: nil))
+        let attributes = AlarmAttributes<RealAlarmMetadata>(
+            presentation: presentation,
+            metadata: RealAlarmMetadata(reminderId: alarm.id, title: alarm.title, english: I18n.isEnglish),
+            tintColor: alarmGlowTone)
         let configuration = AlarmManager.AlarmConfiguration<RealAlarmMetadata>(
-            schedule: .fixed(alarm.at.date), attributes: attributes,
-            secondaryIntent: OpenRealAlarmIntent(alarmId: id.uuidString))
+            countdownDuration: Alarm.CountdownDuration(preAlert: countdown.map { TimeInterval($0 * 60) }, postAlert: TimeInterval(snooze * 60)),
+            schedule: countdown == nil ? .fixed(alarm.at.date) : nil,
+            attributes: attributes)
         Task { _ = try? await AlarmManager.shared.schedule(id: id, configuration: configuration) }
     }
 
-    /// keepSnooze: the card is only being re-set (edited), so a snooze from the alarm page still rings.
+    /// Counting down after Ertele, or ringing: left alone when a card is re-set, or it would never ring again.
+    private static func busy(_ alarm: Alarm) -> Bool { alarm.state == .countdown || alarm.state == .alerting }
+
+    /// keepSnooze: the card is only being re-set (edited), so a snooze still rings.
     static func cancel(_ id: Int64, keepSnooze: Bool = false) {
-        for i in Array(0..<occurrences) + (keepSnooze ? [] : [snoozeIndex]) { try? AlarmManager.shared.cancel(id: uuid(id, i)) }
+        let live: Set<UUID> = keepSnooze ? Set(((try? AlarmManager.shared.alarms) ?? []).filter(busy).map(\.id)) : []
+        for i in Array(0..<occurrences) + (keepSnooze ? [] : [snoozeIndex]) {
+            let alarm = uuid(id, i)
+            if !live.contains(alarm) { try? AlarmManager.shared.cancel(id: alarm) }
+        }
     }
 
-    /// Before re-adding every card: snoozes and a ringing alarm are not part of any card's schedule, so they stay.
+    /// Before re-adding every card: snoozes and a ringing or counting-down alarm are not part of any card's schedule,
+    /// so they stay.
     static func cancelAll() {
         for alarm in (try? AlarmManager.shared.alarms) ?? []
-        where alarm.state != .alerting && alarm.id.uuid.7 != UInt8(snoozeIndex) {
+        where !busy(alarm) && alarm.id.uuid.7 != UInt8(snoozeIndex) {
             try? AlarmManager.shared.cancel(id: alarm.id)
         }
     }
@@ -180,25 +197,6 @@ enum RealAlarmKit {
             try? AlarmManager.shared.stop(id: alarm.id)
             if AlarmCenter.shared.ringing == nil { AlarmCenter.shared.present(info) }
         }
-    }
-}
-
-/// "Aç" on the system alarm: opens REAL on its own alarm page, which keeps ringing until slid away.
-@available(iOS 26.0, *)
-struct OpenRealAlarmIntent: LiveActivityIntent {
-    static let title: LocalizedStringResource = "Alarmı REAL'de aç"
-    static let openAppWhenRun = true
-
-    @Parameter(title: "Alarm")
-    var alarmId: String
-
-    init() { alarmId = "" }
-    init(alarmId: String) { self.alarmId = alarmId }
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        if let info = RealAlarmKit.info(alarmId) { AlarmCenter.shared.present(info) }
-        return .result()
     }
 }
 

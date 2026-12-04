@@ -33,6 +33,7 @@ targets:
     sources:
       - path: Real
       - path: Shared
+      - path: AlarmShared
       - path: Privacy/PrivacyInfo.xcprivacy
         buildPhase: resources
       - path: ../android/app/src/main/assets/i18n/en.json
@@ -86,6 +87,8 @@ targets:
           - "*.entitlements"
           - Info.plist
       - path: Shared
+      - path: Privacy/RealShare/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cagri.real.share
@@ -105,6 +108,9 @@ targets:
           - "*.entitlements"
           - Info.plist
       - path: Shared
+      - path: AlarmShared
+      - path: Privacy/RealWidgets/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cagri.real.widgets

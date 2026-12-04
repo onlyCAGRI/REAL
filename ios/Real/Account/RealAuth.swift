@@ -48,7 +48,8 @@ final class RealAuth {
         if let clientID = FirebaseApp.app()?.options.clientID {
             GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientID)
         }
-        isAvailable = true
+        // Demo / showcase launches stay signed out: no sign-in, and an existing session is not used.
+        isAvailable = !AppMode.isDemo
         refreshAccount()
         stateListener = Auth.auth().addStateDidChangeListener { [weak self] _, _ in
             Task { @MainActor in self?.refreshAccount() }
@@ -56,7 +57,7 @@ final class RealAuth {
     }
 
     private func refreshAccount() {
-        account = Auth.auth().currentUser.map { Account(uid: $0.uid, displayName: $0.displayName, email: $0.email) }
+        account = AppMode.isDemo ? nil : Auth.auth().currentUser.map { Account(uid: $0.uid, displayName: $0.displayName, email: $0.email) }
     }
 
     /// Google → Firebase credential. Returns the signed-in account, or nil when cancelled / failed (see lastError).

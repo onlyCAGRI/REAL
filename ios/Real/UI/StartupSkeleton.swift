@@ -11,6 +11,7 @@ final class AccountRestore {
     var failed = false
 
     func start(store: ReminderStore, life: LifeStore) {
+        guard !AppMode.isDemo else { return }
         coverPending = true
         failed = false
         running = true

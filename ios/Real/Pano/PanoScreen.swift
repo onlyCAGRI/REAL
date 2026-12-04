@@ -124,7 +124,7 @@ struct PanoScreen: View {
                 Button { withoutAnimation { creating = true } } label: {
                     RealSymbol("plus", size: 29.9).foregroundStyle(.white).frame(width: 48, height: 48)
                 }
-                .accessibilityLabel("New board")
+                .accessibilityLabel(t("Yeni pano"))
             }
             Text("\(day) \(cal.component(.day, from: today))").font(.system(size: 13)).kerning(0.4).foregroundStyle(.white).padding(.top, 14)
             HStack(alignment: .bottom, spacing: 5) {

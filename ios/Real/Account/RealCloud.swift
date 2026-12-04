@@ -1,5 +1,20 @@
 import Foundation
 
+/// Demo and store-screenshot launches (-REALDemo, -REALShowcase) show made-up data: the app then never signs in, never
+/// reads the account's records or boards and never writes to the account (a demo store once replaced a real account).
+enum AppMode {
+    static let isDemo: Bool = {
+        let args = ProcessInfo.processInfo.arguments
+        return args.contains("-REALDemo") || args.contains("-REALShowcase")
+    }()
+
+    /// Requests a demo launch must not send: every write, and every read of the account's own data.
+    static func blocks(_ path: String, method: String) -> Bool {
+        guard isDemo else { return false }
+        return method != "GET" || ["/api/cloud/", "/api/boards/", "/api/categories/"].contains { path.hasPrefix($0) }
+    }
+}
+
 /// REAL worker access (AndroidBackend.ORIGIN + WorkerClient): every request carries the Firebase ID token and
 /// the App Check token from RealAuth.
 enum RealBackend {
@@ -9,6 +24,7 @@ enum RealBackend {
     struct Failure: Error { let status: Int; var code: String? = nil }
 
     static func request(_ path: String, method: String = "GET", body: Data? = nil, timeout: TimeInterval = 30) async throws -> Data {
+        if AppMode.blocks(path, method: method) { throw Failure(status: 403, code: "DEMO_MODE") }
         guard let url = URL(string: origin + path) else { throw URLError(.badURL) }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = method
@@ -60,6 +76,7 @@ enum RealCloudRestore {
     /// [keepGuest]: signing in from Misafir — what was made on this iPhone and is not in the account stays and goes up
     /// with the next sync (Android's guest adoption), instead of being replaced.
     static func run(store: ReminderStore, life: LifeStore, keepGuest: Bool = false) async throws -> Summary {
+        if AppMode.isDemo { throw RealBackend.Failure(status: 403, code: "DEMO_MODE") }
         let guestCards = keepGuest ? store.reminders.filter { $0.id >= 0 && $0.sharedCardId == nil } : []
         let guestCategories = keepGuest ? store.categories.filter { !$0.isSharedMirror } : []
         let guestMoods = keepGuest ? life.moods : []

@@ -140,3 +140,91 @@ extension DemoData {
         pano.replaceAll(boards: [trip, home, friends], items: [trip.id: items])
     }
 }
+
+#if DEBUG
+/// One-off tool for the App Review demo account: the showcase story becomes the signed-in account's real records
+/// (cards, categories with descriptions, moods, drinks, planner details and boards), replacing what the account had,
+/// and the profile name becomes "Alex". Debug builds only, on a normal launch: -REALSeedAccount -app_language en.
+/// Progress goes to stdout ("[seed] …"); run it with `simctl launch --console`.
+@MainActor
+enum AccountSeed {
+    static func runIfRequested(store: ReminderStore, life: LifeStore, pano: PanoStore) async {
+        guard ProcessInfo.processInfo.arguments.contains("-REALSeedAccount") else { return }
+        // Firebase brings the saved session back a moment after launch.
+        for _ in 0..<50 where RealAuth.shared.account == nil { try? await Task.sleep(for: .milliseconds(200)) }
+        guard !AppMode.isDemo, let account = RealAuth.shared.account else {
+            print("[seed] stopped: needs a normal launch with a signed-in account")
+            return
+        }
+        print("[seed] account \(account.uid)")
+
+        // The showcase story, built aside and given fresh ids: the account refuses to bring back a record deleted
+        // under the same id (the demo ids 1…14 were used before), and plain personal data: no shared category or co-author.
+        let scratch = ReminderStore(persist: false)
+        DemoData.seedShowcase(scratch)
+        let base = EpochMillis.now
+        var categoryIds: [Int64: Int64] = [:]
+        let categories = scratch.categories.map { c -> CustomCategory in
+            var x = c
+            x.id = base + 1_000 + c.id
+            x.sharedId = nil
+            x.sharedRole = nil
+            categoryIds[c.id] = x.id
+            return x
+        }
+        let cards = scratch.reminders.map { r -> ReminderItem in
+            var x = r
+            x.id = base + r.id
+            x.customCategoryId = r.customCategoryId.flatMap { categoryIds[$0] }
+            x.sharedAuthorName = nil
+            return x
+        }
+        store.replaceAll(reminders: cards, categories: categories, ownerName: "Alex")
+        let scratchLife = LifeStore(persist: false)
+        DemoData.seedLife(scratchLife)
+        let drinks = scratchLife.entries.map { e -> WaterIntakeEntry in
+            var x = e
+            x.id = UUID().uuidString.lowercased()
+            return x
+        }
+        life.replaceAll(goal: scratchLife.goalMl, entries: drinks, moods: scratchLife.moods)
+
+        await RealCloudSync.shared.replaceAccount(store, life)
+        let sync = RealCloudSync.shared
+        print("[seed] local: cards \(store.reminders.count), categories \(store.categories.count), moods \(life.moods.count), drinks \(life.entries.count)")
+        print("[seed] account now: \(sync.liveRecordCounts())")
+        print("[seed] sync error: \(sync.lastError ?? "none"), issues: \(sync.issues.map { "\($0.id): \($0.reason)" }), held deletions: \(sync.heldDeletions)")
+
+        do {
+            try await RealAuth.shared.updateDisplayName("Alex")
+            print("[seed] display name: \(RealAuth.shared.account?.displayName ?? "-")")
+        } catch {
+            print("[seed] display name failed: \(error)")
+        }
+
+        // Boards: read the account's afresh, remove them, then the showcase boards as new boards of this account.
+        pano.resetForSeed()
+        await pano.sync()
+        print("[seed] boards before: \(pano.boards.map { "\($0.title) (\($0.role))" })")
+        for board in pano.boards { pano.deleteBoard(board.id) }
+        let showcase = PanoStore(persist: false)
+        DemoData.seedShowcasePano(showcase)
+        for board in showcase.boards {
+            let made = pano.createBoard(title: board.title, shared: false)
+            for item in showcase.items(of: board.id) {
+                var copy = item
+                copy.id = panoId()
+                copy.boardId = made.id
+                copy.reminderId = item.reminderId.map { base + $0 }
+                _ = pano.add(copy)
+            }
+        }
+        for _ in 0..<30 where !pano.queue.isEmpty {
+            await pano.sync()
+            if !pano.queue.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+        }
+        print("[seed] boards after: \(pano.boards.map { "\($0.title): \(pano.items(of: $0.id).count) items" }), queue left: \(pano.queue.count)")
+        print("[seed] done")
+    }
+}
+#endif

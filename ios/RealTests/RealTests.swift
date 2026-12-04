@@ -1562,3 +1562,115 @@ final class EnglishDateParserTests: XCTestCase {
 }
 
 
+
+/// The card layout sent to the server (account records and shared category cards) always passes its rules.
+@MainActor
+final class LayoutPayloadTests: XCTestCase {
+    private func layout(_ json: String) throws -> [String: CardBlockPlacement] {
+        try JSONDecoder().decode([String: CardBlockPlacement].self, from: Data(json.utf8))
+    }
+
+    func testFullWidthStyledTextGoesOnTheSixUnitGrid() throws {
+        // "deneme bu": stored without "grid", so span 6 and text styling were refused (INVALID_CARD_LAYOUT).
+        let out = RealCloudSync.layoutPayload(try layout(#"{"text":{"span":6,"column":0,"gapBefore":12,"minHeight":360,"textAlignment":"center","textBold":true}}"#))
+        let text = try XCTUnwrap(out["text"] as? [String: Any])
+        XCTAssertEqual(text["grid"] as? Int, 6)
+        XCTAssertEqual(text["span"] as? Int, 6)
+        XCTAssertEqual(text["column"] as? Int, 0)
+        XCTAssertEqual(text["textAlignment"] as? String, "center")
+        XCTAssertEqual(text["textBold"] as? Bool, true)
+    }
+
+    func testOutOfRangeValuesAreClampedAndBadKeysDropped() throws {
+        let out = RealCloudSync.layoutPayload(try layout(#"""
+        {"checklist":{"span":9,"column":4,"gapBefore":500,"minHeight":-3,"top":99999,"textBold":true,"hideActions":true},
+         "photos:a b":{"span":2,"column":0,"gapBefore":12,"minHeight":0},
+         "unknown":{"span":2,"column":0,"gapBefore":12,"minHeight":0},
+         "music:x-1":{"span":3,"column":5,"gapBefore":12,"minHeight":0,"hideActions":true}}
+        """#))
+        XCTAssertEqual(Set(out.keys), ["checklist", "music:x-1"])
+        let c = try XCTUnwrap(out["checklist"] as? [String: Any])
+        XCTAssertEqual(c["span"] as? Int, 6); XCTAssertEqual(c["column"] as? Int, 0)
+        XCTAssertEqual(c["gapBefore"] as? Int, 160); XCTAssertEqual(c["minHeight"] as? Int, 0); XCTAssertEqual(c["top"] as? Int, 16000)
+        XCTAssertNil(c["textBold"]); XCTAssertNil(c["hideActions"])
+        let m = try XCTUnwrap(out["music:x-1"] as? [String: Any])
+        XCTAssertEqual((m["column"] as? Int ?? 9) + (m["span"] as? Int ?? 9), 6)
+        XCTAssertEqual(m["hideActions"] as? Bool, true)
+    }
+}
+
+/// Home's order: which cards rise (3 days before their day, overdue stays up, never a repeat, the phone calendar only
+/// on its own day) and the two orders built from that.
+final class HomeOrderTests: XCTestCase {
+    let cal = Calendar.real
+    lazy var today = cal.epochDay(of: cal.date(from: DateComponents(year: 2026, month: 12, day: 2))!)
+    lazy var now = cal.startOfDayMillis(epochDay: today) + 12 * 3_600_000          // noon
+
+    func at(_ days: Int, _ hour: Int = 9) -> EpochMillis { cal.startOfDayMillis(epochDay: today + EpochDay(days)) + EpochMillis(hour) * 3_600_000 }
+    func card(_ id: Int64, _ text: String, created: Int, _ setup: (inout ReminderItem) -> Void = { _ in }) -> ReminderItem {
+        var r = ReminderItem(id: id, text: text, createdAt: at(-30) + EpochMillis(created) * 60_000)
+        setup(&r)
+        return r
+    }
+
+    lazy var overdue = card(1, "overdue", created: 1) { $0.alertAt = self.at(-1) }
+    lazy var todayCard = card(2, "today", created: 2) { $0.alertAt = self.at(0, 18) }
+    lazy var tomorrow = card(3, "tomorrow", created: 3) { $0.alertAt = self.at(1) }
+    lazy var inThree = card(4, "in 3 days", created: 4) { $0.plannedDateEpochDay = self.today + 3 }
+    lazy var inFour = card(5, "in 4 days", created: 5) { $0.plannedDateEpochDay = self.today + 4 }
+    lazy var daily = card(6, "daily", created: 6) { $0.alertAt = self.at(0, 20); $0.repeatRule = .daily }
+    lazy var quick = card(7, "24 hour", created: 7) { $0.quick24HourUntilAt = self.now + CategoryRules.rolling24HoursMillis }
+    lazy var undatedOld = card(8, "undated old", created: 8)
+    lazy var undatedNew = card(9, "undated new", created: 9)
+    lazy var phoneToday = card(-10, "phone today", created: 10) { $0.alertAt = self.at(0, 15) }
+    lazy var phoneTomorrow = card(-11, "phone tomorrow", created: 11) { $0.alertAt = self.at(1, 8) }
+    var all: [ReminderItem] { [overdue, todayCard, tomorrow, inThree, inFour, daily, quick, undatedOld, undatedNew, phoneToday, phoneTomorrow] }
+
+    func texts(_ items: [ReminderItem]) -> [String] { items.map(\.text) }
+
+    func testDue() {
+        XCTAssertEqual(HomeOrder.due(todayCard, now: now, calendar: cal), at(0, 18))
+        XCTAssertEqual(HomeOrder.due(inThree, now: now, calendar: cal), cal.startOfDayMillis(epochDay: today + 3))
+        XCTAssertEqual(HomeOrder.due(quick, now: now, calendar: cal), cal.startOfDayMillis(epochDay: today))
+        XCTAssertNil(HomeOrder.due(undatedNew, now: now, calendar: cal))
+    }
+
+    func testRiseRule() {
+        let risen = all.filter { HomeOrder.rises($0, now: now, calendar: cal) }
+        XCTAssertEqual(Set(texts(risen)), ["overdue", "today", "tomorrow", "in 3 days", "24 hour", "phone today"])
+        var done = todayCard; done.completedAt = now
+        XCTAssertFalse(HomeOrder.rises(done, now: now, calendar: cal))
+        var expiredQuick = quick; expiredQuick.quick24HourUntilAt = now - 1
+        XCTAssertFalse(HomeOrder.rises(expiredQuick, now: now, calendar: cal))
+    }
+
+    func testNewestFirstOrder() {
+        XCTAssertEqual(texts(HomeOrder.addedOrder(all, newestFirst: true, now: now, calendar: cal)), [
+            "overdue", "24 hour", "phone today", "today", "tomorrow", "in 3 days",   // risen, by due
+            "undated new", "undated old",                                            // undated, newest first
+            "daily", "phone tomorrow", "in 4 days",                                  // the other dated, by due
+        ])
+    }
+
+    func testOldestFirstOrderAndACardNotYetShownRisen() {
+        // "tomorrow" has just risen: it waits among the dated cards until Home lets it slide up.
+        let order = HomeOrder.addedOrder(all, newestFirst: false, now: now, calendar: cal, mayRise: { $0.id != 3 })
+        XCTAssertEqual(texts(order), [
+            "overdue", "24 hour", "phone today", "today", "in 3 days",
+            "undated old", "undated new",
+            "daily", "phone tomorrow", "tomorrow", "in 4 days",
+        ])
+    }
+
+    func testDateOrder() {
+        XCTAssertEqual(texts(HomeOrder.dateOrder(all, now: now, calendar: cal)), [
+            "overdue", "24 hour", "phone today", "today", "daily", "phone tomorrow", "tomorrow", "in 3 days", "in 4 days",
+            "undated new", "undated old",
+        ])
+    }
+
+    func testCategoryDateSortUsesDueNotOnlyTheAlert() {
+        let sorted = filterAndSortReminders([undatedNew, inThree, todayCard], sort: .reminderTime, now: now, calendar: cal)
+        XCTAssertEqual(texts(sorted), ["today", "in 3 days", "undated new"])
+    }
+}

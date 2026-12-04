@@ -25,7 +25,7 @@ final class SharedCategorySync {
 
     /// Runs a sync shortly (edits in a row collapse into one).
     func request(_ store: ReminderStore, delay: Double = 1.5) {
-        guard RealAuth.shared.account != nil else { return }
+        guard !AppMode.isDemo, RealAuth.shared.account != nil else { return }
         pending?.cancel()
         pending = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
@@ -45,6 +45,10 @@ final class SharedCategorySync {
         do { return (200, try await json(path, method: method, body: body)) }
         catch let f as RealBackend.Failure where f.status == 409 || f.status == 410 {
             // RealBackend drops the body of a failure; fetch the card itself.
+            return (f.status, [:])
+        }
+        catch let f as RealBackend.Failure where (400..<500).contains(f.status) && f.status != 401 && f.status != 403 {
+            // One card the server refuses (e.g. INVALID_CARD) is skipped; it no longer stops the other cards' edits.
             return (f.status, [:])
         }
     }
@@ -108,6 +112,12 @@ final class SharedCategorySync {
         if (o["gameBlocks"] as? [Any])?.isEmpty ?? true { o.removeValue(forKey: "gameBlocks") }
         // Ayraç: only a divider carries the flag.
         if o["isDivider"] as? Bool != true { o.removeValue(forKey: "isDivider") }
+        // Alarm: only an alarm card carries the flag (as RealCloudSync and Android do). Sent as false it made the
+        // server refuse every card (INVALID_CARD), so no edit in a shared category went up.
+        if o["isAlarm"] as? Bool != true { o.removeValue(forKey: "isAlarm") }
+        // The layout as the server takes it (6-unit grid, clamped, unknown keys dropped). The stored layout has no
+        // "grid", so a full-width block (span 6) or text styling was refused with INVALID_CARD_LAYOUT.
+        o["contentBlockLayout"] = RealCloudSync.layoutPayload(item.contentBlockLayout)
         for (key, voice) in [("attachments", false), ("voiceRecordings", true)] {
             guard var rows = o[key] as? [[String: Any]] else { continue }
             for i in rows.indices {

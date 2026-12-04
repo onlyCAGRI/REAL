@@ -94,13 +94,18 @@ struct RealApp: App {
                 // Alarm: REAL's own alarm page ("Aç" on the system alarm, or an alarm going off while REAL is open).
                 .fullScreenCover(item: Binding(get: { AlarmCenter.shared.ringing },
                                                set: { if $0 == nil { AlarmCenter.shared.stop() } })) { alarm in
-                    AlarmScreen(alarm: alarm)
+                    AlarmScreen(alarm: alarm) {
+                        if let card = store.reminder(alarm.id), !card.isCompleted { store.toggleCompleted(alarm.id) }
+                    }
                 }
                 .task {
                     if #available(iOS 26.0, *) { await RealAlarmKit.watch() }
                 }
                 // Ortak kategori: local edits go up shortly; while the app is open it also pulls every minute.
                 .task {
+                    #if DEBUG
+                    await AccountSeed.runIfRequested(store: store, life: life, pano: pano)
+                    #endif
                     let store = store
                     _ = KeyboardWatcher.shared
                     let life = life
@@ -128,6 +133,10 @@ struct RealApp: App {
                     Achievements.recordOpen()
                     NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
                         Task { @MainActor in ShareImport.run(store); WidgetBridge.sync(store, life); await store.clearFiredPlaces(); Achievements.recordOpen() }
+                    }
+                    // Liste (small)'s + ran inside REAL while it was open: take its request now.
+                    NotificationCenter.default.addObserver(forName: WidgetData.actionsQueued, object: nil, queue: .main) { _ in
+                        Task { @MainActor in WidgetBridge.sync(store, life) }
                     }
                     // Two-way cloud sync, shared categories and Pano, every minute while the app is open.
                     pano.reminders = store

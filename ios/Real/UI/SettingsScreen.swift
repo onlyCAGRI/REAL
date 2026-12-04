@@ -227,6 +227,9 @@ struct SettingsScreen: View {
     @State private var showPro = false
     @AppStorage(MapAppearance.darkKey) private var mapDark = false
     @AppStorage(MapAppearance.plainKey) private var mapPlain = false
+    /// "Sadece Kişilerim ulaşsın": nil until the server answered (the switch waits for it).
+    @State private var contactsOnly: Bool?
+    @State private var showBlocked = false
 
     /// Home-screen icon: nil = white AppIcon, "AppIconDark" = black.
     @State private var iconDark = UIApplication.shared.alternateIconName != nil
@@ -237,6 +240,18 @@ struct SettingsScreen: View {
     @State private var notificationTest: String?
 
     private enum Page { case main, developer, sources }
+
+    private func setContactsOnly(_ on: Bool) {
+        let before = contactsOnly
+        contactsOnly = on
+        Task { @MainActor in
+            do { contactsOnly = try await RealSafety.shared.contactsOnly(on) }
+            catch {
+                contactsOnly = before
+                RealToast.shared.show(t("Kaydedilemedi. İnternet bağlantını kontrol et."))
+            }
+        }
+    }
 
     var body: some View {
         SettingsLayout(onBack: {
@@ -253,6 +268,7 @@ struct SettingsScreen: View {
         .sheet(isPresented: $showYasamLayout) { YasamLayoutSheet() }
         .sheet(isPresented: $showMeRename) { YasamRenameSheet() }
         .sheet(isPresented: $showAiPrivacy) { AiPrivacySheet() }
+        .sheet(isPresented: $showBlocked) { BlockedPeopleSheet() }
         .fullScreenCover(isPresented: $showPro) { RealProScreen() }
         .fullScreenCover(isPresented: $showCalendar) { CalendarConnectionScreen { showCalendar = false }.liftedTopSafeArea() }
         .overlay { sheetOverlay }
@@ -485,6 +501,31 @@ struct SettingsScreen: View {
                                   ProfilePictures.sharePhoto = on
                                   Task { await ProfilePictures.push() }
                               }))
+            // Cards and board invites sent to this account's e-mail: from everyone, or only from Kişilerim.
+            if RealAuth.shared.account != nil {
+                SettingsDivider()
+                SettingsToggleRow(icon: .person, title: t("Sadece Kişilerim ulaşsın"),
+                                  subtitle: t("Açıkken Kişilerim dışındakiler sana kart gönderemez, seni panoya çağıramaz."),
+                                  isOn: Binding(get: { contactsOnly ?? false }, set: { setContactsOnly($0) }),
+                                  enabled: contactsOnly != nil)
+                    .task { if contactsOnly == nil { contactsOnly = try? await RealSafety.shared.contactsOnly() } }
+                SettingsDivider()
+                SettingsActionRow(icon: .person, title: t("Engellenenler"), subtitle: t("Engellediğin kişiler. Buradan engeli kaldırabilirsin.")) {
+                    showBlocked = true
+                }
+            }
+        }
+        SettingsSectionHeader(title: t("YARDIM"))
+        SettingsGlassGroup {
+            SettingsActionRow(icon: .note, title: t("Bize yaz"), subtitle: RealSafety.contactEmail) {
+                if let url = URL(string: "mailto:" + RealSafety.contactEmail) {
+                    openURL(url) { accepted in if !accepted { RealToast.shared.show(t("E-posta uygulaması bulunamadı.")) } }
+                }
+            }
+            SettingsDivider()
+            SettingsActionRow(icon: .note, title: t("Kullanım Koşulları"), subtitle: t("Uygunsuz içeriğe sıfır tolerans; şikayetler 24 saat içinde incelenir.")) {
+                if let url = RealSafety.termsURL { openURL(url) }
+            }
         }
         SettingsSectionHeader(title: t("HAKKINDA"))
         SettingsGlassGroup {
@@ -927,6 +968,7 @@ struct AccountManageSheet: View {
     @State private var pendingChoice: (String, RealCloudSync.Choice)?
     @State private var openConflicts: Set<String> = []
     @State private var bulkConfirm = false
+    @State private var deleteConfirm = false
     @State private var localSize = "…"
     @State private var cloudData = CloudAccountData()
     @Environment(ReminderStore.self) private var store
@@ -941,6 +983,48 @@ struct AccountManageSheet: View {
     private func syncNow() {
         syncing = true
         Task { await cloud.runFully(store, life); syncing = false }
+    }
+
+    /// Edits this iPhone sent for records another device had deleted: the deletion stood. Shown once.
+    @ViewBuilder private var deletedElsewhereBox: some View {
+        if !cloud.deletedElsewhere.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(t("Başka cihazda silindi")).font(RealFont.inter(13, .medium)).foregroundStyle(.white)
+                Text(t("Bunları bu iPhone'da değiştirmiştin ama başka bir cihazda silinmişlerdi; silme geçerli oldu."))
+                    .font(RealFont.inter(12)).foregroundStyle(Color(argb: 0xFF8A8A93)).fixedSize(horizontal: false, vertical: true)
+                ForEach(Array(cloud.deletedElsewhere.prefix(8).enumerated()), id: \.offset) { _, title in
+                    Text("• " + title).font(RealFont.inter(12)).foregroundStyle(Color(argb: 0xFFA4A4AD)).lineLimit(1)
+                }
+            }
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.05)))
+            .onDisappear { cloud.clearDeletedElsewhere() }
+        }
+    }
+
+    /// The mass-delete check held this run's deletions: nothing leaves the account until the person allows it.
+    @ViewBuilder private var heldDeletionsBox: some View {
+        if cloud.heldDeletions > 0 {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(t("Toplu silme bekletildi")).font(RealFont.inter(13, .medium)).foregroundStyle(.white)
+                Text(t("Bu eşitleme hesabından {0} kaydı silecekti. Bu iPhone'daki veriler kaybolmuş olabilir; sen izin vermeden hiçbiri silinmez.", cloud.heldDeletions))
+                    .font(RealFont.inter(12)).foregroundStyle(Color(argb: 0xFF8A8A93)).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 14) {
+                    if deleteConfirm {
+                        Button(t("Onayla: {0} kaydı hesaptan sil", cloud.heldDeletions)) {
+                            deleteConfirm = false
+                            act { await cloud.allowHeldDeletions(store, life) }
+                        }
+                        Button(t("Vazgeç")) { deleteConfirm = false }
+                    } else {
+                        Button(t("Silmeye izin ver")) { deleteConfirm = true }
+                    }
+                }
+                .font(RealFont.inter(13, .medium)).foregroundStyle(.white).disabled(syncing)
+            }
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.05)))
+        }
     }
 
     private func act(_ work: @escaping () async -> Void) {
@@ -1117,6 +1201,8 @@ struct AccountManageSheet: View {
                     Text(waiting == 0 ? t("Bekleyen kayıt yok.") : t("{0} kayıt senin seçimini bekliyor · diğerleri eşitlendi", waiting))
                         .font(RealFont.inter(13)).foregroundStyle(waiting == 0 ? Color(argb: 0xFFA4A4AD) : Color(argb: 0xFFFFD27A))
                 }
+                heldDeletionsBox
+                deletedElsewhereBox
                 if waiting > 0 {
                     Button(showIssues ? t("Ayrıntıları gizle") : t("Sorunları ve sürümleri göster")) { withAnimation(.snappy) { showIssues.toggle() } }
                         .font(RealFont.inter(13, .medium)).foregroundStyle(.white)

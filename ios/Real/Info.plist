@@ -41,6 +41,8 @@
 	<string>Seçtiğin takvimlerin etkinliklerini REAL takviminde göstermek ve istersen planlarını takvime göndermek için.</string>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>REAL planlarını seçtiğin takvime göndermek için.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Alarm olarak kurduğun kartların sessiz moddayken de tam saatinde çalması için.</string>
 	<key>NSMicrophoneUsageDescription</key>

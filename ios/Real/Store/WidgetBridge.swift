@@ -27,6 +27,8 @@ enum WidgetBridge {
                 store.toggleCompleted(id)
             case "water":
                 life.addDrink(action.ml ?? WidgetData.glassMl)
+            case "new":
+                newCard(category: action.id)
             default: break
             }
         }
@@ -82,7 +84,8 @@ enum WidgetBridge {
         }.prefix(300)
         // Each category widget's own cards.
         for c in store.categories {
-            listed += open.filter { $0.customCategoryId == c.id }.prefix(4).filter { seen.insert($0.id).inserted }
+            // Enough for a large Liste widget on the category (Kategori shows three).
+            listed += open.filter { $0.customCategoryId == c.id }.prefix(12).filter { seen.insert($0.id).inserted }
         }
 
         var water = WidgetData.Water(day: Int(today), todayMl: life.total(on: Date()), goalMl: life.dailyGoals[today] ?? life.goalMl)
@@ -146,14 +149,15 @@ enum WidgetBridge {
                 return WidgetData.Category(id: "custom:\(c.id)", title: c.name, start: start.argbInt, end: end.argbInt,
                                            open: open.filter { $0.customCategoryId == c.id }.count + (eventCounts[c.id] ?? 0))
             },
-            water: water, english: I18n.isEnglish)
+            water: water, english: I18n.isEnglish, language: I18n.selected.rawValue)
         snapshot.month = month
         snapshot.categoryEvents = categoryEvents
         WidgetData.write(snapshot)
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    /// real://widget/card/<id> opens the card; the other widget links just bring REAL forward.
+    /// real://widget/card/<id> opens the card, category/<id> the category, new/<id|home> a new card there and
+    /// day/<epoch day> the planner on that day; the other widget links just bring REAL forward.
     static func handle(_ url: URL) -> Bool {
         guard url.scheme == "real", url.host == "widget" else { return false }
         let parts = url.pathComponents.filter { $0 != "/" }
@@ -161,7 +165,45 @@ enum WidgetBridge {
             NotificationCenter.default.post(name: .realOpenReminder, object: nil, userInfo: ["reminderId": id])
         } else if parts.count == 2, parts[0] == "category", let id = Int64(parts[1].replacingOccurrences(of: "custom:", with: "")) {
             NotificationCenter.default.post(name: .realOpenCategory, object: nil, userInfo: ["categoryId": id])
+        } else if parts.count == 2, parts[0] == "day", let day = Int(parts[1]) {
+            NotificationCenter.default.post(name: .realOpenPlannerDay, object: nil, userInfo: ["day": day])
+        } else if parts.count == 2, parts[0] == "new" {
+            newCard(category: Int64(parts[1]))
         }
         return true
     }
+
+    /// The Liste widget's +: home or the category opens, then its composer (ComposerBar takes the request).
+    static func newCard(category: Int64?) {
+        NewCardRequest.set(category.map { NewCardRequest.Target.category($0) } ?? .home)
+        if let category {
+            NotificationCenter.default.post(name: .realOpenCategory, object: nil, userInfo: ["categoryId": category])
+        } else {
+            NotificationCenter.default.post(name: .realShowHome, object: nil)
+        }
+        NotificationCenter.default.post(name: .realNewCard, object: nil)
+    }
+}
+
+/// The Liste widget's +: whose composer opens next. It waits until that composer is on screen (a category's appears
+/// only once its page has opened) and runs out after a few seconds.
+@MainActor
+enum NewCardRequest {
+    enum Target: Equatable { case home, category(Int64) }
+    private static var target: Target?
+    private static var at = Date.distantPast
+
+    static func set(_ t: Target) { target = t; at = Date() }
+
+    /// True once, for the composer the request is for.
+    static func take(_ t: Target) -> Bool {
+        guard target == t, Date().timeIntervalSince(at) < 20 else { return false }
+        target = nil
+        return true
+    }
+}
+
+extension Notification.Name {
+    /// The Takvim widget's links: open the planner on the day in userInfo["day"] (a local epoch day).
+    static let realOpenPlannerDay = Notification.Name("REALOpenPlannerDay")
 }

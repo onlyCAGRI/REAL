@@ -10,8 +10,9 @@ enum WidgetData {
     static let glassMl = 250
     /// A card ticked on a widget stays, struck through, this long before the next card takes its place.
     static let doneLingerMs: Int64 = 60_000
-    /// A day picked on the calendar widget goes back to today after this long.
-    static let pickedDayMs: Int64 = 10 * 60_000
+    /// A day picked on the calendar widget (and its day view) goes back to today after this long untouched, or at
+    /// midnight.
+    static let pickedDayMs: Int64 = 30 * 60_000
 
     struct Card: Codable, Hashable, Identifiable {
         var id: Int64
@@ -54,6 +55,8 @@ enum WidgetData {
         var categories: [Category] = []
         var water = Water()
         var english = false
+        /// The app's language choice: "system", "tr" or "en" (nil in older summaries: then [english] decides).
+        var language: String? = nil
         /// This month as the in-app calendar has it (optional: older summaries have none).
         var month: Month? = nil
         /// Phone-calendar events filed under a category ("Kategorize et"), the next few of each, soonest first.
@@ -70,7 +73,7 @@ enum WidgetData {
     }
 
     struct Action: Codable {
-        /// "done" / "undone" (card [id]) or "water" ([ml]).
+        /// "done" / "undone" (card [id]), "water" ([ml]) or "new" (Liste's +: a new card in category [id], or on home).
         var kind: String
         var id: Int64? = nil
         var ml: Int? = nil
@@ -135,6 +138,12 @@ enum WidgetData {
         if let data = try? JSONEncoder().encode(list) { try? data.write(to: actionsFile, options: .atomic) }
     }
 
+    /// Liste (small)'s +: REAL opens a new card on home (nil) or in a category.
+    static func queueNewCard(category: Int64?) { queue(Action(kind: "new", id: category, at: nowMs())) }
+
+    /// Posted inside REAL when a widget's intent queued something while REAL was open.
+    static let actionsQueued = Notification.Name("REALWidgetActionsQueued")
+
     /// The app: the changes widgets made since it last looked, oldest first.
     static func takeActions() -> [Action] {
         guard let actionsFile, let data = try? Data(contentsOf: actionsFile) else { return [] }
@@ -166,15 +175,33 @@ enum WidgetData {
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: groupId) }
 
-    static func pickDay(_ day: Int) {
+    /// Picks a day on the calendar widget: the month with that day ringed, or (dayView) that day's whole list.
+    static func pickDay(_ day: Int, dayView: Bool = false) {
         defaults?.set(day, forKey: "widget_cal_day")
+        defaults?.set(dayView, forKey: "widget_cal_dayview")
         defaults?.set(Double(nowMs()), forKey: "widget_cal_day_at")
     }
 
-    /// The picked day and when the pick runs out, or nil (today).
-    static func pickedDay(now: Int64 = nowMs()) -> (day: Int, until: Int64)? {
+    /// The picked day, whether its list is open, and when the pick runs out (30 minutes after the last touch or at
+    /// midnight, whichever comes first); nil is today on the month.
+    static func pickedDay(now: Int64 = nowMs()) -> (day: Int, dayView: Bool, until: Int64)? {
         guard let d = defaults, d.object(forKey: "widget_cal_day") != nil else { return nil }
-        let until = Int64(d.double(forKey: "widget_cal_day_at")) + pickedDayMs
-        return now < until ? (d.integer(forKey: "widget_cal_day"), until) : nil
+        let at = Int64(d.double(forKey: "widget_cal_day_at"))
+        let midnight = Int64(date(ofEpochDay: epochDay(Date(timeIntervalSince1970: Double(at) / 1000)) + 1).timeIntervalSince1970 * 1000)
+        let until = min(at + pickedDayMs, midnight)
+        return now < until ? (d.integer(forKey: "widget_cal_day"), d.bool(forKey: "widget_cal_dayview"), until) : nil
+    }
+}
+
+extension WidgetData.Snapshot {
+    /// The widgets' language, the app's rule: an explicit choice in the app wins; "system" follows the phone's first
+    /// preferred language right now (anything but Turkish is English), so a language change shows without opening REAL.
+    var isEnglish: Bool {
+        switch language {
+        case "en": return true
+        case "tr": return false
+        case "system": return !(Locale.preferredLanguages.first ?? "tr").hasPrefix("tr")
+        default: return english
+        }
     }
 }

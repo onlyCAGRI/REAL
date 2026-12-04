@@ -391,10 +391,15 @@ struct PanoContentFlow: View {
 
     var body: some View {
         switch type {
-        case .music:
-            MusicSearchSheet { block in if let c = PanoPayload.music(block) { onDone(c) } }
-        case .media:
-            MediaSearchSheet { block in if let c = PanoPayload.media(block) { onDone(c) } }
+        case .music, .media:
+            // Card detail's one search for songs, films and series; the first pick goes on the board. A board has
+            // no game block, so games are not searched here.
+            MediaSearchAllSheet(search: MediaSearchAll(
+                music: [], media: [], games: [],
+                onAddMusic: { block in if let c = PanoPayload.music(block) { onDone(c) } },
+                onAddMedia: { block in if let c = PanoPayload.media(block) { onDone(c) } },
+                onAddGame: nil,
+                onRemoveMusic: { _ in }, onRemoveMedia: { _ in }, onRemoveGame: { _ in }))
         case .mood:
             MoodAddSheet(onSaved: { mood, details in onDone(PanoPayload.mood(mood, details)) })
         case .location:

@@ -6,10 +6,11 @@ import WidgetKit
 struct RealWidgetsBundle: WidgetBundle {
     var body: some Widget {
         CardsWidget()
-        CategoryWidget()
+        ListWidget()
         WaterGlassWidget()
         WaterWeekWidget()
         CalendarWidget()
+        if #available(iOS 26.0, *) { AlarmLiveActivity() }
     }
 }
 
@@ -28,7 +29,7 @@ struct CardsWidget: Widget {
         }
         .configurationDisplayName("Kartlarım")
         .description("Sıradaki kartların. Tik ile tamamla.")
-        .supportedFamilies([.systemMedium, .systemLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }
 }
@@ -57,169 +58,47 @@ struct CardsWidgetView: View {
 
     var body: some View {
         let large = family == .systemLarge
+        let small = family == .systemSmall
         let cards = Array(Self.shown(entry).prefix(8))
         let open = entry.data.cards.filter { !$0.done }.count
+        let pad: CGFloat = large ? 16 : small ? 12 : 14
         GeometryReader { geo in
             VStack(alignment: .leading, spacing: 0) {
-                if large {
-                    HStack {
-                        Text(entry.s("BUGÜN", "TODAY") + " · " + entry.date.formatted(.dateTime.day().month(.wide).locale(entry.locale)).uppercased(with: entry.locale))
-                        Spacer()
-                        Text(entry.s("\(open) açık", "\(open) open"))
-                    }
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(WColor.sub)
-                    .padding(.bottom, 10)
-                }
+                header(open: open, small: small)
+                    .padding(.bottom, large ? 8 : 4)
                 if let hero = cards.first {
                     let rowHeight: CGFloat = large ? 42 : 27
-                    // As many lines as the widget's height holds under the hero.
+                    // As many lines as the widget's height holds under the header and the hero.
                     // A hero without a date line is shorter, so one more line fits instead of a gap.
                     let short: CGFloat = hero.running(at: entry.now) || entry.dateText(hero) != nil ? 0 : 17
-                    let used: CGFloat = (large ? 32 + 26 + 68 + (hero.running(at: entry.now) ? 20 : 0) + 8 : 28 + 62) - short
+                    let heroHeight: CGFloat = large ? 68 + (hero.running(at: entry.now) ? 20 : 0) + 8 : 62
+                    let used: CGFloat = 2 * pad + (large ? 38 : 34) + heroHeight - short
                     let rows = min(cards.count - 1, max(0, Int((geo.size.height - used) / rowHeight)))
                     HeroCard(card: hero, entry: entry, large: large)
                     Spacer(minLength: large ? 8 : 0)
-                    ForEach(cards.dropFirst().prefix(rows)) { CardLine(card: $0, entry: entry, height: rowHeight) }
+                    ForEach(cards.dropFirst().prefix(rows)) {
+                        ListRow(card: $0, entry: entry, theme: .plain, showCategory: true, dated: !small, height: rowHeight)
+                    }
                 } else {
                     WidgetEmpty(text: entry.cardsShow == .today ? entry.s("Bugün için kart yok.", "Nothing for today.")
                                                                 : entry.s("Açık kart yok.", "No open cards."))
                 }
             }
-            .padding(large ? 16 : 14)
+            .padding(pad)
         }
         .widgetURL(URL(string: "real://widget/home"))
     }
-}
 
-// MARK: Kategori
-
-struct CategoryEntity: AppEntity {
-    let id: String
-    let title: String
-
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Kategori"
-    static var defaultQuery = CategoryQuery()
-    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)") }
-}
-
-struct CategoryQuery: EntityQuery {
-    private func all() -> [CategoryEntity] { WidgetData.read().categories.map { CategoryEntity(id: $0.id, title: $0.title) } }
-    func entities(for identifiers: [String]) async throws -> [CategoryEntity] { all().filter { identifiers.contains($0.id) } }
-    func suggestedEntities() async throws -> [CategoryEntity] { all() }
-    func defaultResult() async -> CategoryEntity? { all().first }
-}
-
-struct SelectCategoryIntent: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "Kategori"
-    static var description = IntentDescription("Widget'ın göstereceği kategori.")
-    @Parameter(title: "Kategori") var category: CategoryEntity?
-
-    init() {}
-}
-
-struct CategoryProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> RealEntry { RealEntry(date: Date(), data: .sample) }
-
-    func snapshot(for configuration: SelectCategoryIntent, in context: Context) async -> RealEntry {
-        RealTimeline.entries(category: configuration.category?.id, preview: context.isPreview).first ?? RealEntry(date: Date(), data: .sample)
-    }
-
-    func timeline(for configuration: SelectCategoryIntent, in context: Context) async -> Timeline<RealEntry> {
-        Timeline(entries: RealTimeline.entries(category: configuration.category?.id), policy: .atEnd)
-    }
-}
-
-struct CategoryWidget: Widget {
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "RealCategory", intent: SelectCategoryIntent.self, provider: CategoryProvider()) { entry in
-            CategoryWidgetView(entry: entry)
-                .environment(\.locale, entry.locale)
-        }
-        .configurationDisplayName("Kategori")
-        .description("Bir kategori ve sıradaki kartları.")
-        .supportedFamilies([.systemSmall, .systemMedium])
-        .contentMarginsDisabled()
-    }
-}
-
-struct CategoryWidgetView: View {
-    let entry: RealEntry
-    @Environment(\.widgetFamily) private var family
-
-    private var category: WidgetData.Category? {
-        entry.data.categories.first { $0.id == entry.categoryId } ?? entry.data.categories.first
-    }
-
-    var body: some View {
-        if let category {
-            let cards = entry.cards(in: category.id)
-            Group {
-                if family == .systemSmall { small(category, cards) } else { medium(category, cards) }
-            }
-            .foregroundStyle(foreground(category))
-            .containerBackground(for: .widget) { tileFill(category) }
-            .widgetURL(URL(string: "real://widget/category/" + category.id.replacingOccurrences(of: "custom:", with: "")))
-        } else {
-            WidgetEmpty(text: entry.s("REAL'de bir kategori oluştur.", "Create a category in REAL."))
-                .padding(14)
-                .containerBackground(for: .widget) { WidgetSurface() }
-        }
-    }
-
-    /// CategoryTileView: the category's gradient over 14151C.
-    private func tileFill(_ c: WidgetData.Category) -> some View {
-        ZStack {
-            Color(hex: 0xFF14151C)
-            LinearGradient(colors: [Color(argb: c.start), Color(argb: c.end)], startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
-    }
-
-    /// Dark text on a light category, as categoryForeground decides in the app.
-    private func foreground(_ c: WidgetData.Category) -> Color {
-        return (widgetLuminance(c.start) + widgetLuminance(c.end)) / 2 > 0.42 ? Color(hex: 0xFF101010) : .white
-    }
-
-    private func pill(_ c: WidgetData.Category) -> some View {
-        Text(entry.s("\(c.open) kart", c.open == 1 ? "1 card" : "\(c.open) cards")).font(.system(size: 12))
-            .padding(.horizontal, 11).padding(.vertical, 5)
-            .overlay { Capsule().strokeBorder(foreground(c).opacity(0.42), lineWidth: 1) }
-    }
-
-    private func small(_ c: WidgetData.Category, _ cards: [WidgetData.Card]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                Text(c.title).font(.system(size: 22, weight: .medium)).lineLimit(2).minimumScaleFactor(0.7)
-                Spacer(minLength: 6)
-                Text("↗").font(.system(size: 24))
-            }
-            pill(c).padding(.top, 12)
+    /// "BUGÜN · 4 ARALIK", the open count and the + (a new card on Kartlarım); small keeps "BUGÜN".
+    private func header(open: Int, small: Bool) -> some View {
+        let date = entry.date.formatted(.dateTime.day().month(.wide).locale(entry.locale)).uppercased(with: entry.locale)
+        return HStack(spacing: 8) {
+            Text(entry.s("BUGÜN", "TODAY") + (small ? "" : " · " + date)).lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
-            if let next = cards.first(where: { !$0.done }) {
-                Text(entry.s("Sırada", "Next")).font(.system(size: 12)).opacity(0.86)
-                Text(next.title).font(.system(size: 13)).lineLimit(1)
-            }
+            Text(entry.s("\(open) açık", "\(open) open")).lineLimit(1)
+            NewCardPlus(category: nil, linked: !small)
         }
-        .padding(.horizontal, 18).padding(.vertical, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private func medium(_ c: WidgetData.Category, _ cards: [WidgetData.Card]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Text(c.title).font(.system(size: 19, weight: .semibold)).lineLimit(1)
-                Spacer(minLength: 6)
-                pill(c)
-                Text("↗").font(.system(size: 19))
-            }
-            Spacer(minLength: 4)
-            if cards.isEmpty {
-                Text(entry.s("Bu kategoride açık kart yok.", "No open cards in this category.")).font(.system(size: 13)).opacity(0.8)
-                    .padding(.bottom, 8)
-            } else {
-                ForEach(cards.prefix(3)) { CategoryLine(card: $0, entry: entry, ink: foreground(c)) }
-            }
-        }
-        .padding(14)
+        .font(.system(size: 12, weight: .semibold)).foregroundStyle(WColor.sub)
     }
 }
 
@@ -263,15 +142,9 @@ struct AddGlassButton: View {
     var fill: Color = .white
     var ink: Color = Color(hex: 0xFF0B1E4A)
     var ml: Int = WidgetData.glassMl
-    @Environment(\.widgetRenderingMode) private var mode
     var body: some View {
         Button(intent: AddGlassIntent(ml: ml)) {
-            // On glass everything is one tint: a translucent disc keeps the plus readable.
-            Image(systemName: "plus").font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(mode == .fullColor ? ink : Color.white)
-                .frame(width: size, height: size)
-                .background(Circle().fill(mode == .fullColor ? fill : Color.white.opacity(0.22))
-                    .shadow(color: .black.opacity(mode == .fullColor ? 0.18 : 0), radius: 5, y: 3))
+            PlusDisc(size: size, glyph: size * 0.42, fill: fill, ink: ink, shadow: true)
         }
         .buttonStyle(.plain)
     }
@@ -312,12 +185,14 @@ struct WaterGlassView: View {
                     .widgetAccentable()
                     .frame(height: height)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .mask { buttonHole }
                 // On glass the water is one tint: its surface as a bright line keeps the level readable.
                 if mode != .fullColor && height > 0 {
                     WaveLine().stroke(Color.white, lineWidth: 2.4)
                         .widgetAccentable()
                         .frame(height: height)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .mask { buttonHole }
                 }
                 words(glasses, goal).foregroundStyle(WColor.text)
                 // Where the water covers the words they turn white, so nothing is lost as it rises.
@@ -328,6 +203,19 @@ struct WaterGlassView: View {
             }
         }
         .widgetURL(URL(string: "real://widget/water"))
+    }
+
+    /// Tinted / clear: the water leaves a round gap around the + (all one tint, the disc would vanish into it).
+    @ViewBuilder private var buttonHole: some View {
+        if mode == .fullColor {
+            Rectangle()
+        } else {
+            ZStack(alignment: .bottomTrailing) {
+                Rectangle()
+                Circle().frame(width: 46, height: 46).padding(11).blendMode(.destinationOut)
+            }
+            .compositingGroup()
+        }
     }
 
     private func words(_ glasses: Int, _ goal: Int) -> some View {
@@ -537,7 +425,7 @@ struct WaterWeekView: View {
                     WeekChart(ratios: ratios)
                     HStack(spacing: 0) {
                         ForEach(0..<7, id: \.self) { i in
-                            Text(dayLetter(daysBack: 6 - i)).font(.system(size: 10, weight: i == 6 ? .semibold : .regular))
+                            Text(entry.weekdayShort(epochDay: entry.today - (6 - i))).font(.system(size: 10, weight: i == 6 ? .semibold : .regular))
                                 .foregroundStyle(i == 6 ? WColor.text : WColor.sub)
                                 .frame(maxWidth: .infinity)
                         }
@@ -549,10 +437,6 @@ struct WaterWeekView: View {
         .widgetURL(URL(string: "real://widget/water"))
     }
 
-    private func dayLetter(daysBack: Int) -> String {
-        let date = WidgetData.date(ofEpochDay: entry.today - daysBack)
-        return String(date.formatted(.dateTime.weekday(.narrow).locale(entry.locale)).prefix(1))
-    }
 }
 
 // MARK: Takvim
@@ -596,7 +480,7 @@ struct CalendarWidgetView: View {
     }
 
     private var weekdayLetters: [String] {
-        let monday = entry.data.english ? ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] : ["Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pz"]
+        let monday = entry.mondayFirstWeekdays
         return entry.sundayFirst ? Array(monday.suffix(1) + monday.prefix(6)) : monday
     }
 
@@ -609,12 +493,25 @@ struct CalendarWidgetView: View {
 
     var body: some View {
         let selected = entry.pickedDay ?? entry.today
+        Group {
+            if entry.dayView { dayList(selected) } else { month(selected) }
+        }
+        .padding(14)
+    }
+
+    /// REAL's calendar on a day (and so its month).
+    private func dayURL(_ day: Int) -> URL { URL(string: "real://widget/day/\(day)")! }
+
+    private func month(_ selected: Int) -> some View {
         VStack(spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(entry.date.formatted(.dateTime.month(.wide).locale(entry.locale)).capitalized(with: entry.locale))
-                    .font(.system(size: 17, weight: .bold)).foregroundStyle(WColor.text)
-                Spacer()
-                Text(entry.date.formatted(.dateTime.year().locale(entry.locale))).font(.system(size: 12)).foregroundStyle(WColor.sub)
+            Link(destination: dayURL(selected)) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(entry.date.formatted(.dateTime.month(.wide).locale(entry.locale)).capitalized(with: entry.locale))
+                        .font(.system(size: 17, weight: .bold)).foregroundStyle(WColor.text)
+                    Spacer()
+                    Text(entry.date.formatted(.dateTime.year().locale(entry.locale))).font(.system(size: 12)).foregroundStyle(WColor.sub)
+                }
+                .contentShape(Rectangle())
             }
             .padding(.horizontal, 2).padding(.bottom, 2)
             HStack(spacing: 4) {
@@ -633,10 +530,60 @@ struct CalendarWidgetView: View {
             Spacer(minLength: 0)
             band(selected).padding(.top, 4)
         }
-        .padding(14)
     }
 
-    /// The picked day's first card as a band in its category's colour (green while its event runs).
+    /// "Cuma, 4 Aralık" / "Friday, December 4".
+    private func dayTitle(_ day: Int) -> String {
+        let date = WidgetData.date(ofEpochDay: day)
+        return date.formatted(.dateTime.weekday(.wide).locale(entry.locale)).capitalized(with: entry.locale) + ", "
+            + date.formatted(.dateTime.day().month(.wide).locale(entry.locale))
+    }
+
+    /// The picked day's whole list in place of the month: "‹ Cuma, 4 Aralık" goes back, a row opens its card, and
+    /// what does not fit is one "+N daha" row that opens the day in REAL.
+    private func dayList(_ day: Int) -> some View {
+        let cards = entry.cards(on: day)
+        let rowHeight: CGFloat = 34
+        return GeometryReader { geo in
+            VStack(alignment: .leading, spacing: 0) {
+                Button(intent: DayListIntent(day: day, open: false)) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.left").font(.system(size: 16, weight: .semibold))
+                        Text(dayTitle(day)).font(.system(size: 17, weight: .bold)).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(WColor.text)
+                    .frame(height: 30)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 6)
+                if cards.isEmpty {
+                    WidgetEmpty(text: entry.s("Etkinlik yok", "No events"))
+                } else {
+                    let fit = max(1, Int((geo.size.height - 36) / rowHeight))
+                    let shown = cards.count > fit ? fit - 1 : cards.count
+                    ForEach(Array(cards.prefix(shown).enumerated()), id: \.offset) { _, card in
+                        ListRow(card: card, entry: entry, theme: .plain, showCategory: true, dated: true, height: rowHeight, clockOnly: true)
+                    }
+                    if cards.count > shown {
+                        Link(destination: dayURL(day)) {
+                            Text(entry.s("+\(cards.count - shown) daha", "+\(cards.count - shown) more"))
+                                .font(.system(size: 14, weight: .semibold)).foregroundStyle(WColor.sub)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .frame(height: rowHeight)
+                        .overlay(alignment: .top) { Rectangle().fill(WColor.hair).frame(height: 1) }
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    /// The picked day's first card as a band in its category's colour (green while its event runs): the card opens
+    /// it in REAL, and "+N" (two or more) opens the day's list on the widget.
     @ViewBuilder private func band(_ day: Int) -> some View {
         let cards = entry.cards(on: day)
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -644,7 +591,6 @@ struct CalendarWidgetView: View {
             let argb: Int? = first.running(at: entry.now) ? Int(UInt32(0xFF5DCAA5)) : first.stripeA
             let coloured = mode == .fullColor && argb != nil
             let ink: Color = coloured ? (widgetLuminance(argb ?? 0) > 0.5 ? Color(hex: 0xFF101010) : .white) : WColor.text
-            let time = [first.alertAt.map { entry.clock($0) }, cards.count > 1 ? "+\(cards.count - 1)" : nil].compactMap { $0 }.joined(separator: "  ")
             HStack(spacing: 11) {
                 // A phone-calendar event (negative id) has nothing to tick.
                 if first.id > 0 {
@@ -655,14 +601,24 @@ struct CalendarWidgetView: View {
                     HStack(spacing: 6) {
                         Text(first.title).font(.system(size: 15, weight: .semibold)).strikethrough(first.done, color: ink).lineLimit(1)
                         Spacer(minLength: 4)
-                        Text(time).font(.system(size: 13)).opacity(0.9).lineLimit(1)
+                        if let alert = first.alertAt { Text(entry.clock(alert)).font(.system(size: 13)).opacity(0.9).lineLimit(1) }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                 }
+                if cards.count > 1 {
+                    Button(intent: DayListIntent(day: day, open: true)) {
+                        Text("+\(cards.count - 1)").font(.system(size: 13, weight: .bold))
+                            .padding(.horizontal, 10).frame(minWidth: 38, minHeight: 28)
+                            .background { Capsule().fill(ink.opacity(0.16)) }
+                            .overlay { Capsule().strokeBorder(ink.opacity(0.35), lineWidth: 1) }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .foregroundStyle(ink)
-            .padding(.horizontal, 13)
+            .padding(.leading, 13).padding(.trailing, cards.count > 1 ? 9 : 13)
             .frame(height: 46)
             .background {
                 if coloured, let argb {
@@ -673,9 +629,7 @@ struct CalendarWidgetView: View {
             }
             .overlay { if !coloured { shape.strokeBorder(WColor.tileBorder, lineWidth: 0.5) } }
         } else {
-            let name = day == entry.today ? entry.s("Bugün", "Today")
-                : WidgetData.date(ofEpochDay: day).formatted(.dateTime.day().month(.wide).locale(entry.locale))
-            Text(entry.s("\(name) boş · kart ekle ＋", "\(name) is free · add a card ＋")).font(.system(size: 14)).foregroundStyle(WColor.sub)
+            Text(entry.s("Etkinlik yok", "No events")).font(.system(size: 14)).foregroundStyle(WColor.sub)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 13)
                 .frame(height: 46)
@@ -686,7 +640,8 @@ struct CalendarWidgetView: View {
 }
 
 /// One day as the app's month draws it (PlannerMonthView.tile): a box with the number on the left and up to three
-/// dots in its cards' category colours stacked on the right; past days faded, today framed, the picked day ringed.
+/// dots in its cards' category colours stacked on the right; past days faded, the picked day ringed (today until
+/// another is picked), today quietly framed meanwhile.
 struct CalendarDay: View {
     let day: Int
     let entry: RealEntry
@@ -721,8 +676,9 @@ struct CalendarDay: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { shape.fill(past ? WColor.tilePast : WColor.tile) }
             .overlay {
-                if isToday { shape.strokeBorder(WColor.text, lineWidth: 2) }
-                else if isSelected { shape.strokeBorder(WColor.sub, lineWidth: 1.5) }
+                // The picked day wears the ring; today, while another day is picked, a quieter one.
+                if isSelected { shape.strokeBorder(WColor.text, lineWidth: 2) }
+                else if isToday { shape.strokeBorder(WColor.sub.opacity(0.8), lineWidth: 1) }
                 else { shape.strokeBorder(WColor.tileBorder, lineWidth: 0.5) }
             }
             .contentShape(Rectangle())

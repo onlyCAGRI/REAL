@@ -7,6 +7,8 @@ enum Route: Hashable {
     case customCategory(Int64)
     case detail(Int64)
     case planner
+    /// The planner opened on a day (local epoch day): Takvim widget's links.
+    case plannerDay(Int)
     case goal(Int64)
     case module(String)
 }
@@ -37,6 +39,7 @@ struct RootView: View {
                     case .customCategory(let id): CategoryScreen(builtIn: nil, customId: id, path: $path).zoomDestination("cat-custom:\(id)", in: nav)
                     case .detail(let id): ReminderDetailView(reminderId: id, fromHome: path.count == 1).zoomDestination("card-\(id)", in: nav)
                     case .planner: PlannerScreen(path: $path)
+                    case .plannerDay(let day): PlannerScreen(path: $path, initialDay: WidgetData.date(ofEpochDay: day))
                     case .goal(let id): PlannerGoalScreen(categoryId: id, path: $path).zoomDestination("goal-\(id)", in: nav)
                     case .module(let name):
                         if name == "Yaşam" {
@@ -120,6 +123,12 @@ struct RootView: View {
                 path = [.customCategory(id)]
             }
         }
+        // The Takvim widget's month title and "+N daha": the planner on that day.
+        .onReceive(NotificationCenter.default.publisher(for: .realOpenPlannerDay)) { note in
+            if let day = note.userInfo?["day"] as? Int { path = [.plannerDay(day)] }
+        }
+        // The Liste widget's +: back to home, where the composer opens (ComposerBar takes the request).
+        .onReceive(NotificationCenter.default.publisher(for: .realShowHome)) { _ in path = [] }
         .fullScreenCover(item: $arrival) { ctx in
             LocationArrivalFocusScreen(
                 context: ctx,
@@ -201,11 +210,28 @@ struct HomeView: View {
     @AppStorage("sort_order") private var homeSort = ReminderSortOrder.recentlyAdded.rawValue
     /// What the sort arrow now does, under it on the right; it fades after a moment.
     @State private var sortHint: (id: Int, text: String)?
+    /// Cards already shown risen (HomeOrder): a card that rises later (also while the app was closed) appears in its
+    /// old place first and slides up a moment after. Keys: "c:<card id>" or "e:<phone calendar event id>".
+    @AppStorage("home_risen_shown_v1") private var risenShownRaw = ""
+    /// "Yaklaşan N" beside "Kartlarım" while cards rise; it fades like the sort hint.
+    @State private var riseHint: (id: Int, count: Int)?
     @AppStorage(HomeCardStyle.plainKey) private var plainCards = true
     @AppStorage(CalendarCards.homeDaysKey) private var calendarDays = 0
     @State private var externalDetail: CalendarOccurrence?
     /// "Kartlarım" swiped left: search the cards (hidden-from-Home categories too); the categories step aside meanwhile.
     @State private var searchOpen = false
+    /// The composer is open: the page behind it dims (LiquidGlassTokens.openScrim).
+    @State private var composerOpen = false
+
+    private func setComposerOpen(_ open: Bool) {
+        withAnimation(.easeOut(duration: 0.22)) { composerOpen = open }
+    }
+
+    private var composerScrim: some View {
+        Color.black.opacity(composerOpen && path.isEmpty ? LiquidGlassTokens.openScrim : 0)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+    }
     @State private var searchQuery = ""
     private var keyboard: KeyboardWatcher { KeyboardWatcher.shared }
 
@@ -230,6 +256,8 @@ struct HomeView: View {
         let calendarItems = calendarDays > 0 ? CalendarCards.upcoming(days: calendarDays).filter { o in
             searching ? matches(CalendarCards.card(o)) : !(CalendarCategoryLinks.shared.categoryFor(o).map(hidden.contains) ?? false)
         } : []
+        // Home's own order (HomeOrder): the cards and the phone calendar in one list; search keeps its old order.
+        let home = homeRows(active: active, calendarItems: calendarItems, searching: searching)
         ScrollView {
             LazyVStack(spacing: 0) {
                 header
@@ -240,7 +268,8 @@ struct HomeView: View {
                 if !searchOpen { homeDeck.padding(.horizontal, 16).startupRise(0).zIndex(1).transition(.opacity) }
                 // "Kartlarım" (swipe left to search) + the category screen's sort arrow: newest on top → newest at the
                 // bottom → nearest date.
-                HomeCardsSearchTitle(open: $searchOpen.animation(.timingCurve(0.2, 0, 0, 1, duration: 0.3)), query: $searchQuery) {
+                HomeCardsSearchTitle(open: $searchOpen.animation(.timingCurve(0.2, 0, 0, 1, duration: 0.3)), query: $searchQuery,
+                                     note: riseHint.map { String(format: t("Yaklaşan %lld"), $0.count) }) {
                     Button { changeHomeSort() } label: {
                         SortArrow(sort: ReminderSortOrder(rawValue: homeSort) ?? .recentlyAdded, fg: Color(argb: 0xFFF2F2F4))
                             .frame(width: 44, height: 44)
@@ -271,19 +300,11 @@ struct HomeView: View {
                     HomeContextCard(onOpen: openContext)
                     if !ProcessInfo.processInfo.arguments.contains("-REALShowcase") { GuestBackupNudge(cardCount: store.reminders.count) }
                 }
-                ForEach(Array(active.enumerated()), id: \.element.id) { index, reminder in
-                    card(reminder, swipe: true, label: searching).startupRise(2 + index)
-                }
-                ForEach(calendarItems) { o in
-                    // A phone-calendar event: opens the event window; no completing or selecting. Once it ended
-                    // today it is faded, and a left swipe hides it.
-                    let past = CalendarCards.isPast(o)
-                    ReminderCardView(reminder: CalendarCards.card(o), category: store.category(CalendarCategoryLinks.shared.categoryFor(o)),
-                                     onOpen: { if !keyboard.consumeTap() { externalDetail = o } },
-                                     onSwipeDelete: past ? { CalendarPastDismissals.shared.dismiss(o) } : nil,
-                                     swipeLeftHides: past)
-                        .opacity(past ? 0.45 : 1)
-                        .padding(.horizontal, 16).padding(.bottom, 8)
+                ForEach(Array(home.rows.enumerated()), id: \.element.id) { index, row in
+                    switch row {
+                    case .card(let reminder): card(reminder, swipe: true, label: searching).startupRise(2 + index)
+                    case .event(let o): eventCard(o)
+                    }
                 }
                 if !completed.isEmpty {
                     SectionTitle(text: t("Tamamlandı")).padding(.top, 18)
@@ -318,7 +339,16 @@ struct HomeView: View {
                 // While "Daha fazla" is up the list ends at the card under glass: no extra room to pull it further.
                 if completed.count <= completedShown { Color.clear.frame(height: 140) }
             }
-            .animation(.spring(duration: 0.35), value: active.map(\.id))
+            .animation(.spring(duration: 0.35), value: home.rows.map(\.id))
+        }
+        // Cards that have just risen: a moment in their old place (after the launch intro), then they slide up.
+        .task(id: home.newlyRisen.sorted().joined(separator: "|") + "/" + home.stale.sorted().joined(separator: "|")) {
+            await settleRisen(home)
+        }
+        .task(id: riseHint?.id) {
+            guard riseHint != nil else { return }
+            try? await Task.sleep(for: .seconds(1.6))
+            withAnimation(.easeOut(duration: 0.3)) { riseHint = nil }
         }
         .environment(\.cardConflicts, ReminderItem.conflictingIds(store.reminders + calendarItems.map(CalendarCards.card), now: .now))
         .scrollDismissesKeyboard(.interactively)
@@ -332,6 +362,8 @@ struct HomeView: View {
             }
         }
         .background(RealColors.background.ignoresSafeArea())
+        // Open composer: the page dims under the dock (the dock is the safe-area inset, so it stays above this).
+        .overlay { composerScrim }
         .safeAreaInset(edge: .bottom) {
             if !selectedCategoryIds.isEmpty {
                 // Categories picked with a long press (Android): delete them, their cards stay without a category.
@@ -346,7 +378,8 @@ struct HomeView: View {
                 ComposerBar(defaultCategoryId: nil, isHome: true,
                             onOpenPlanner: { path.append(.planner) },
                             onOpenYasam: { withoutAnimation { showYasam = true } },
-                            onOpenPano: { showPano = true })
+                            onOpenPano: { showPano = true },
+                            onExpandedChange: setComposerOpen)
                     .realPetPerch("composer")
                     .startupRise(5)
                     // Out of the way while a card or category zooms open or back: the zooming page passed under it.
@@ -437,11 +470,94 @@ struct HomeView: View {
         }
         .sheet(item: $externalDetail) { ExternalCalendarEventDetail(event: $0) }
         .sheet(isPresented: $showMeRename) { YasamRenameSheet() }
-        .sheet(isPresented: Binding(get: { checkTargets != nil }, set: { if !$0 { checkTargets = nil } })) {
-            CheckRequestSheet(targets: checkTargets ?? [], canClear: checkIds.contains { store.reminder($0)?.checkRequest != nil },
-                              onSave: { target, day, color in store.setCheckRequest(checkIds, target: target, startEpochDay: day, color: color) },
-                              onClear: { store.setCheckRequest(checkIds, target: nil) })
+        .sheet(isPresented: checkSheetShown) { checkSheet }
+    }
+
+    // Kept out of body: the body is at the compiler's type-check limit.
+    private var checkSheetShown: Binding<Bool> {
+        Binding(get: { checkTargets != nil }, set: { if !$0 { checkTargets = nil } })
+    }
+
+    private var checkSheet: some View {
+        CheckRequestSheet(targets: checkTargets ?? [], canClear: checkIds.contains { store.reminder($0)?.checkRequest != nil },
+                          onSave: { target, day, color in store.setCheckRequest(checkIds, target: target, startEpochDay: day, color: color) },
+                          onClear: { store.setCheckRequest(checkIds, target: nil) })
+    }
+
+    /// One row of "Kartlarım": a card or a phone-calendar event.
+    enum HomeRow: Identifiable {
+        case card(ReminderItem)
+        case event(CalendarOccurrence)
+        var id: String {
+            switch self {
+            case .card(let r): return "c:\(r.id)"
+            case .event(let o): return "e:\(o.id)"
+            }
         }
+    }
+
+    /// The rows in Home's order, plus what the rise animation needs: [newlyRisen] rise now but were not shown risen
+    /// yet (they stay in their old place for a moment); [stale] were shown risen but no longer rise.
+    struct HomeRows {
+        var rows: [HomeRow]
+        var newlyRisen: Set<String> = []
+        var stale: Set<String> = []
+        var rising: Set<String> = []
+        var dateSort = false
+    }
+
+    private var risenShown: Set<String> { Set(risenShownRaw.split(separator: "\n").map(String.init)) }
+
+    private func homeRows(active: [ReminderItem], calendarItems: [CalendarOccurrence], searching: Bool) -> HomeRows {
+        if searching {
+            return HomeRows(rows: active.map(HomeRow.card) + calendarItems.map(HomeRow.event))
+        }
+        // A calendar event's card id changes from launch to launch; its event id is the stable key.
+        var events: [Int64: CalendarOccurrence] = [:]
+        let eventCards = calendarItems.map { o -> ReminderItem in let r = CalendarCards.card(o); events[r.id] = o; return r }
+        func key(_ r: ReminderItem) -> String { events[r.id].map { "e:\($0.id)" } ?? "c:\(r.id)" }
+        let items = active + eventCards
+        let now = EpochMillis.now, calendar = Calendar.real
+        let sort = ReminderSortOrder(rawValue: homeSort) ?? .recentlyAdded
+        let rising = Set(items.filter { HomeOrder.rises($0, now: now, calendar: calendar) }.map(key))
+        let shown = risenShown
+        let dateSort = sort == .reminderTime || sort == .nearestDate
+        let ordered = dateSort
+            ? HomeOrder.dateOrder(items, now: now, calendar: calendar)
+            : HomeOrder.addedOrder(items, newestFirst: sort != .oldestFirst, now: now, calendar: calendar,
+                                   mayRise: { shown.contains(key($0)) })
+        let rows = ordered.map { r in events[r.id].map(HomeRow.event) ?? .card(r) }
+        return HomeRows(rows: rows, newlyRisen: rising.subtracting(shown), stale: shown.subtracting(rising), rising: rising,
+                        dateSort: dateSort)
+    }
+
+    /// Lets newly risen cards slide up: after the launch intro has landed they wait 0.65 s in their old place while
+    /// "Yaklaşan N" shows, then move. In the date sort (no risen block) they are only remembered.
+    private func settleRisen(_ home: HomeRows) async {
+        guard !home.newlyRisen.isEmpty || !home.stale.isEmpty else { return }
+        let keep = risenShown.intersection(home.rising)
+        guard !home.newlyRisen.isEmpty else { risenShownRaw = keep.sorted().joined(separator: "\n"); return }
+        if !home.dateSort {
+            for _ in 0..<40 where !StartupIntro.shared.landed { try? await Task.sleep(for: .milliseconds(100)) }
+            withAnimation(.easeOut(duration: 0.2)) { riseHint = ((riseHint?.id ?? 0) + 1, home.newlyRisen.count) }
+            try? await Task.sleep(for: .milliseconds(650))
+            guard !Task.isCancelled else { return }
+        }
+        withAnimation(.spring(duration: 0.55)) {
+            risenShownRaw = keep.union(home.newlyRisen).sorted().joined(separator: "\n")
+        }
+    }
+
+    /// A phone-calendar event: opens the event window; no completing or selecting. Once it ended today it is faded,
+    /// and a left swipe hides it.
+    private func eventCard(_ o: CalendarOccurrence) -> some View {
+        let past = CalendarCards.isPast(o)
+        return ReminderCardView(reminder: CalendarCards.card(o), category: store.category(CalendarCategoryLinks.shared.categoryFor(o)),
+                                onOpen: { if !keyboard.consumeTap() { externalDetail = o } },
+                                onSwipeDelete: past ? { CalendarPastDismissals.shared.dismiss(o) } : nil,
+                                swipeLeftHides: past)
+            .opacity(past ? 0.45 : 1)
+            .padding(.horizontal, 16).padding(.bottom, 8)
     }
 
     private func changeHomeSort() {
@@ -504,7 +620,8 @@ struct HomeView: View {
     /// instead of jumping (the two decks used to cross-fade on top of each other).
     private var homeDeck: some View {
         let selecting = !selectedCategoryIds.isEmpty
-        let news = PanoSeen.shared.unread(pano).values.contains { $0 > 0 }
+        // New blocks or a pending invite light the boards dot.
+        let news = PanoSeen.shared.unread(pano).values.contains { $0 > 0 } || !pano.invites.isEmpty
         let page = selecting ? 0 : deckPage
         let span = deckWidth + 32   // one page: the deck and the screen margins on both sides
         let progress = min(1, max(0, CGFloat(page) - deckDrag / span))
@@ -535,27 +652,10 @@ struct HomeView: View {
             // Cut the page that is not shown at the deck's height, but let both slide in from the screen's edges.
             .mask { Rectangle().padding(.horizontal, -48).padding(.bottom, -2) }
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { deckWidth = $0 }
-            .simultaneousGesture(DragGesture(minimumDistance: 14)
-                .onChanged { v in
-                    if deckDragAxis == nil {
-                        deckDragAxis = abs(v.translation.width) > abs(v.translation.height) * 1.2 ? .horizontal : .vertical
-                    }
-                    guard deckDragAxis == .horizontal else { return }
-                    var dx = v.translation.width
-                    // Past the first or last page it gives a little and pulls back.
-                    if (page == 0 && dx > 0) || (page == 1 && dx < 0) { dx *= 0.22 }
-                    var t = Transaction(); t.disablesAnimations = true
-                    withTransaction(t) { deckDrag = dx }
-                }
-                .onEnded { v in
-                    defer { deckDragAxis = nil }
-                    guard deckDragAxis == .horizontal else { return }
-                    let dx = v.translation.width, flick = v.predictedEndTranslation.width
-                    var next = page
-                    if dx < -span * 0.3 || flick < -span * 0.5 { next = 1 } else if dx > span * 0.3 || flick > span * 0.5 { next = 0 }
-                    if next != deckPage { UISelectionFeedbackGenerator().selectionChanged() }
-                    withAnimation(RealMotion.move) { deckPage = next; deckDrag = 0 }
-                }, including: selecting ? .subviews : .all)
+            .modifier(DeckPager(enabled: !selecting,
+                                onChanged: { deckPan(page: page, dx: $0) },
+                                onEnded: { deckPanEnded(page: page, span: span, dx: $0, flick: $1) },
+                                swiftUIDrag: legacyDeckDrag(page: page, span: span)))
             if !selecting {
                 HomeDeckDots(page: deckPage, boardsNews: news, categoriesNews: CardNews.shared.anyInCategories)
                     .padding(.bottom, 10)
@@ -567,6 +667,38 @@ struct HomeView: View {
             }
         }
         .onAppear { pano.requestSync(delay: 0.4) }
+    }
+
+    /// The deck follows a sideways finger; past the first or last page it gives a little and pulls back.
+    private func deckPan(page: Int, dx raw: CGFloat) {
+        var dx = raw
+        if (page == 0 && dx > 0) || (page == 1 && dx < 0) { dx *= 0.22 }
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) { deckDrag = dx }
+    }
+
+    private func deckPanEnded(page: Int, span: CGFloat, dx: CGFloat, flick: CGFloat) {
+        var next = page
+        if dx < -span * 0.3 || flick < -span * 0.5 { next = 1 } else if dx > span * 0.3 || flick > span * 0.5 { next = 0 }
+        if next != deckPage { UISelectionFeedbackGenerator().selectionChanged() }
+        withAnimation(RealMotion.move) { deckPage = next; deckDrag = 0 }
+    }
+
+    /// iOS 17 only (see DeckPager): the SwiftUI drag, which decides its axis from the first 14 pt.
+    private func legacyDeckDrag(page: Int, span: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 14)
+            .onChanged { v in
+                if deckDragAxis == nil {
+                    deckDragAxis = abs(v.translation.width) > abs(v.translation.height) * 1.2 ? .horizontal : .vertical
+                }
+                guard deckDragAxis == .horizontal else { return }
+                deckPan(page: page, dx: v.translation.width)
+            }
+            .onEnded { v in
+                defer { deckDragAxis = nil }
+                guard deckDragAxis == .horizontal else { return }
+                deckPanEnded(page: page, span: span, dx: v.translation.width, flick: v.predictedEndTranslation.width)
+            }
     }
 
     private var categoryDeck: some View {
@@ -881,6 +1013,24 @@ struct StackPin: ViewModifier {
             let pinned = max(natural, 8 + CGFloat(index) * 60)
             let final = min(pinned, lastNatural - remaining * 60)
             return view.offset(y: max(final - natural, 0))
+        }
+    }
+}
+
+/// Home deck paging between categories and boards. iOS 18+: the UIKit sideways pan (HorizontalSwipeGesture), which
+/// fails at once for an up/down move, so a drag that starts on a category or board card scrolls the page (a SwiftUI
+/// DragGesture there, even simultaneous, kept the scroll view from taking the touch). iOS 17 keeps the SwiftUI drag.
+private struct DeckPager<G: Gesture>: ViewModifier {
+    let enabled: Bool
+    let onChanged: (CGFloat) -> Void
+    let onEnded: (CGFloat, CGFloat) -> Void
+    let swiftUIDrag: G
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.gesture(HorizontalSwipeGesture(enabled: enabled, onBegan: { _ in }, onChanged: onChanged, onEnded: onEnded))
+        } else {
+            content.simultaneousGesture(swiftUIDrag, including: enabled ? .all : .subviews)
         }
     }
 }

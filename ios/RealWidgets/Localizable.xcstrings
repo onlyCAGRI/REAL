@@ -1,0 +1,762 @@
+{
+  "sourceLanguage" : "tr",
+  "strings" : {
+    "+ ile eklenen miktar." : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The amount + adds."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+ ile eklenen miktar."
+          }
+        }
+      }
+    },
+    "Alarm" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarm"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarm"
+          }
+        }
+      }
+    },
+    "Alarmı kapat" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop alarm"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alarmı kapat"
+          }
+        }
+      }
+    },
+    "Ay ve günlerin kartları. Bir güne dokun, kartı altta görünsün." : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The month and each day's cards. Tap a day to see its card below."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ay ve günlerin kartları. Bir güne dokun, kartı altta görünsün."
+          }
+        }
+      }
+    },
+    "Bardak (250 ml)" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glass (250 ml)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bardak (250 ml)"
+          }
+        }
+      }
+    },
+    "Bir bardak su ekle" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a glass of water"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir bardak su ekle"
+          }
+        }
+      }
+    },
+    "Bugün içtiğin su. + ile bir bardak ekle." : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The water you drank today. Add a glass with +."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bugün içtiğin su. + ile bir bardak ekle."
+          }
+        }
+      }
+    },
+    "Bugünden hale" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halo from today"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bugünden hale"
+          }
+        }
+      }
+    },
+    "Düz" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plain"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Düz"
+          }
+        }
+      }
+    },
+    "Gecikenler hariç" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without overdue"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gecikenler hariç"
+          }
+        }
+      }
+    },
+    "Göster" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Göster"
+          }
+        }
+      }
+    },
+    "Gün" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Day"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gün"
+          }
+        }
+      }
+    },
+    "Günü göster" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show day"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Günü göster"
+          }
+        }
+      }
+    },
+    "Günün listesi" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Day's list"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Günün listesi"
+          }
+        }
+      }
+    },
+    "Hafta başı" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Week starts on"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hafta başı"
+          }
+        }
+      }
+    },
+    "Haftanın ilk günü ve zemin." : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The first day of the week, and the surface."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haftanın ilk günü ve zemin."
+          }
+        }
+      }
+    },
+    "Hangi kartlar ve zemin." : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which cards, and the surface."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hangi kartlar ve zemin."
+          }
+        }
+      }
+    },
+    "Hepsi" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hepsi"
+          }
+        }
+      }
+    },
+    "Işıma" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glow"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Işıma"
+          }
+        }
+      }
+    },
+    "Kart" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Card"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart"
+          }
+        }
+      }
+    },
+    "Kartlarım" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My Cards"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kartlarım"
+          }
+        }
+      }
+    },
+    "Kartlarım ya da bir kategori, liste hâlinde. Tik ile tamamla, + ile yeni kart." : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My Cards or a category as a list. Tick to complete, + for a new card."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kartlarım ya da bir kategori, liste hâlinde. Tik ile tamamla, + ile yeni kart."
+          }
+        }
+      }
+    },
+    "Kartlarım ya da bir kategori, ve zemin." : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My Cards or a category, and the surface."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kartlarım ya da bir kategori, ve zemin."
+          }
+        }
+      }
+    },
+    "Kartı tamamla" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Complete card"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kartı tamamla"
+          }
+        }
+      }
+    },
+    "Kategori" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Category"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kategori"
+          }
+        }
+      }
+    },
+    "Kaynak" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaynak"
+          }
+        }
+      }
+    },
+    "Köşeden ışıma" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glow from the corner"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Köşeden ışıma"
+          }
+        }
+      }
+    },
+    "Liste" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste"
+          }
+        }
+      }
+    },
+    "Miktar" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amount"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Miktar"
+          }
+        }
+      }
+    },
+    "Pazar" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunday"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pazar"
+          }
+        }
+      }
+    },
+    "Pazartesi" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monday"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pazartesi"
+          }
+        }
+      }
+    },
+    "Renkli" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renkli"
+          }
+        }
+      }
+    },
+    "Son 7 günün su hedefi. + ile bir bardak ya da şişe ekle." : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your water goal over the last 7 days. Add a glass or a bottle with +."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son 7 günün su hedefi. + ile bir bardak ya da şişe ekle."
+          }
+        }
+      }
+    },
+    "Su" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Water"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su"
+          }
+        }
+      }
+    },
+    "Su hedefi" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Water goal"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su hedefi"
+          }
+        }
+      }
+    },
+    "Sıradaki kartların. Tik ile tamamla." : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your next cards. Tick to complete."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sıradaki kartların. Tik ile tamamla."
+          }
+        }
+      }
+    },
+    "Takvim" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calendar"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Takvim"
+          }
+        }
+      }
+    },
+    "Widget'ın zemini ve + ile eklenen miktar." : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The widget's surface and the amount + adds."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widget'ın zemini ve + ile eklenen miktar."
+          }
+        }
+      }
+    },
+    "Yalnızca bugün" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today only"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca bugün"
+          }
+        }
+      }
+    },
+    "Yeni kart" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New card"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni kart"
+          }
+        }
+      }
+    },
+    "Zemin" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Surface"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zemin"
+          }
+        }
+      }
+    },
+    "Şişe (500 ml)" : {
+      "comment" : "REAL widgets: gallery, Edit Widget options or a widget button (Turkish source, English translation).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottle (500 ml)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şişe (500 ml)"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

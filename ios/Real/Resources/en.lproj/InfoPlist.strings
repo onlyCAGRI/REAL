@@ -1,0 +1,11 @@
+/* Permission texts in English. The Turkish originals live in Info.plist (development language: tr). */
+
+"NSLocationWhenInUseUsageDescription" = "Used to add where you are to a card and to remind you when you arrive at a place you picked. Your location is only watched while a location reminder is waiting.";
+"NSCameraUsageDescription" = "The camera is used to take photos for your cards.";
+"NSCalendarsFullAccessUsageDescription" = "To show events from the calendars you pick in REAL's calendar and, if you want, to send your plans to a calendar.";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "To send your REAL plans to the calendar you pick.";
+"NSMicrophoneUsageDescription" = "The microphone is used to create REAL cards by voice.";
+"NSSpeechRecognitionUsageDescription" = "Speech recognition is used to write what you say into a card.";
+"NSPhotoLibraryUsageDescription" = "Access to your photos is needed to add photos to your cards.";
+"NSPhotoLibraryAddUsageDescription" = "Needed to save map and sky posters to your photo library.";
+"NSAlarmKitUsageDescription" = "So the cards you set as alarms ring right on time, even in silent mode.";

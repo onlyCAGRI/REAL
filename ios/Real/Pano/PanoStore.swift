@@ -98,6 +98,16 @@ struct PanoInvite: Identifiable, Hashable {
     let id: String
     let title: String
     let ownerName: String
+    /// The owner is in Kişilerim; false means the invite came to this account's e-mail from someone else.
+    var known = true
+}
+
+/// Someone on a board (server "members"): the owner first, then members in the order they joined.
+struct PanoMember: Codable, Hashable, Identifiable {
+    let uid: String
+    let name: String
+    let role: String
+    var id: String { uid }
 }
 
 @Observable
@@ -114,6 +124,8 @@ final class PanoStore {
     private(set) var items: [String: [PanoItem]] = [:]
     /// Everyone on a board, owner first (server "members"); the home deck shows their initials.
     private(set) var members: [String: [String]] = [:]
+    /// The same people with their uids and roles, for the board's Kişiler sheet (Çıkar, Şikayet et, Engelle).
+    private(set) var roster: [String: [PanoMember]] = [:]
     var viewports: [String: BoardViewport] = [:]
     private(set) var queue: [PanoMutation] = []
     private(set) var cursors: [String: Int64] = [:]
@@ -136,6 +148,7 @@ final class PanoStore {
         var cursors: [String: Int64]?
         var migrated: Bool?
         var members: [String: [String]]?
+        var roster: [String: [PanoMember]]?
     }
 
     init(persist: Bool = true) {
@@ -151,14 +164,23 @@ final class PanoStore {
             cursors = snap.cursors ?? [:]
             migrated = snap.migrated ?? false
             members = snap.members ?? [:]
+            roster = snap.roster ?? [:]
         }
     }
 
     func save() {
         guard persist else { return }
-        let snap = Snapshot(boards: boards, items: items, viewports: viewports, queue: queue, cursors: cursors, migrated: migrated, members: members)
+        let snap = Snapshot(boards: boards, items: items, viewports: viewports, queue: queue, cursors: cursors, migrated: migrated, members: members, roster: roster)
         if let data = try? JSONEncoder().encode(snap) { try? data.write(to: fileURL, options: .atomic) }
     }
+
+    #if DEBUG
+    /// Debug account seed: forget this iPhone's boards and queue; the next sync reads the account's boards afresh.
+    func resetForSeed() {
+        queue = []; boards = []; items = [:]; cursors = [:]
+        save()
+    }
+    #endif
 
     // MARK: Local edits (each one queued for the server)
 
@@ -179,7 +201,9 @@ final class PanoStore {
     func editBoard(_ id: String, title: String, description: String?, color: Int?) async throws {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        let desc = description?.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200).description
+        // At most 200 UTF-16 units, as the server counts (INVALID_DESCRIPTION): 200 characters of emoji are more.
+        var desc = description?.trimmingCharacters(in: .whitespacesAndNewlines)
+        while let s = desc, s.utf16.count > 200 { desc = String(s.dropLast()) }
         let d = (desc?.isEmpty ?? true) ? nil : desc
         if RealAuth.shared.account != nil, !queue.contains(where: { $0.kind == .board && $0.boardId == id }) {
             let r = try await call("boards/\(id)", method: "PATCH",
@@ -234,7 +258,11 @@ final class PanoStore {
         save()
     }
 
-    func items(of boardId: String) -> [PanoItem] { (items[boardId] ?? []).sorted { $0.transform.z < $1.transform.z } }
+    /// The blocks to draw: what this phone reported and what blocked people added stay out of sight.
+    func items(of boardId: String) -> [PanoItem] {
+        let safety = RealSafety.shared
+        return (items[boardId] ?? []).filter { !safety.hides($0) }.sorted { $0.transform.z < $1.transform.z }
+    }
 
     @discardableResult
     func add(_ item: PanoItem) -> PanoItem {
@@ -320,7 +348,7 @@ final class PanoStore {
     /// Sends the queue, then reads the board list and every board's changes since the last read.
     @MainActor
     func sync() async {
-        guard persist, !syncing, RealAuth.shared.account != nil else { return }
+        guard persist, !AppMode.isDemo, !syncing, RealAuth.shared.account != nil else { return }
         syncing = true
         defer { syncing = false; save() }
         do {
@@ -515,13 +543,19 @@ final class PanoStore {
         items = items.filter { allowed.contains($0.key) }
         cursors = cursors.filter { allowed.contains($0.key) }
         var names: [String: [String]] = [:]
+        var people: [String: [PanoMember]] = [:]
         for (id, list) in r["members"] as? [String: [[String: Any]]] ?? [:] where allowed.contains(id) {
             names[id] = list.compactMap { $0["name"] as? String }
+            people[id] = list.compactMap { m in
+                (m["uid"] as? String).map { PanoMember(uid: $0, name: (m["name"] as? String) ?? "", role: (m["role"] as? String) ?? "MEMBER") }
+            }
         }
         members = names
+        roster = people
         invites = (r["invites"] as? [[String: Any]] ?? []).compactMap { row in
             guard let id = row["id"] as? String, let title = row["title"] as? String else { return nil }
-            return PanoInvite(id: id, title: title, ownerName: (row["owner_name"] as? String) ?? "REAL")
+            return PanoInvite(id: id, title: title, ownerName: (row["owner_name"] as? String) ?? "REAL",
+                              known: (row["known"] as? Bool) ?? true)
         }
         if let on = r["notifyBoards"] as? [String] { notifyBoards = Set(on) }
     }
@@ -539,6 +573,52 @@ final class PanoStore {
     func accept(_ invite: PanoInvite) async -> Bool {
         guard (try? await call("invites/\(invite.id)/accept", method: "POST", body: [:])) != nil else { return false }
         invites.removeAll { $0.id == invite.id }
+        requestSync(delay: 0)
+        return true
+    }
+
+    /// "Reddet": the invite goes away here; its owner sees nothing. False when the server could not be reached.
+    @MainActor
+    func decline(_ invite: PanoInvite) async -> Bool {
+        do { _ = try await call("invites/\(invite.id)/decline", method: "POST", body: [:]) }
+        catch PanoFailure.http(404, _) {} // Already gone (INVITE_NOT_FOUND).
+        catch { return false }
+        forgetInvite(invite.id)
+        return true
+    }
+
+    /// Drops an invite from the list at once, e.g. after its sender was reported or blocked.
+    @MainActor
+    func forgetInvite(_ id: String) { invites.removeAll { $0.id == id } }
+
+    enum InviteOutcome { case sent, unsent, failed }
+
+    /// "Panoya davet et" for people from Kişilerim (BoardRepository.inviteConnection): the board is synced first and
+    /// must be on the server; then one invite per person, the board is read again and counts as shared.
+    @MainActor
+    func invite(_ boardId: String, recipientUids: [String]) async -> InviteOutcome {
+        pendingSync?.cancel()
+        await sync()
+        if queue.contains(where: { $0.kind == .board && $0.boardId == boardId }) { return .unsent }
+        var sent = 0
+        for uid in recipientUids {
+            if (try? await call("boards/\(boardId)/invites", method: "POST", body: ["id": panoId(), "recipientUid": uid])) != nil { sent += 1 }
+        }
+        if sent > 0 {
+            try? await pullBoards()
+            try? await pull(boardId)
+            if let i = boards.firstIndex(where: { $0.id == boardId }) { boards[i].shared = true }
+            save()
+        }
+        return sent == recipientUids.count ? .sent : .failed
+    }
+
+    /// The owner takes someone off the board. False when the server could not be reached.
+    @MainActor
+    func removeMember(_ boardId: String, uid: String) async -> Bool {
+        guard (try? await call("boards/\(boardId)/members/\(uid.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? uid)",
+                               method: "DELETE", body: [:])) != nil else { return false }
+        roster[boardId]?.removeAll { $0.uid == uid }
         requestSync(delay: 0)
         return true
     }

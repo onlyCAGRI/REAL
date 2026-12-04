@@ -121,9 +121,15 @@ struct WelcomeScreen: View {
 
     private var prompt: some View {
         VStack(spacing: 0) {
-            Text(nameStep == .signIn ? t("Hesabınla devam et") : t("Size nasıl hitap edelim?")).font(RealFont.inter(21, .semibold)).kerning(-0.3).foregroundStyle(Color(argb: 0xFFF7F7F8))
-                .opacity(questionAlpha).offset(y: questionOffset)
-            Color.clear.frame(height: 20)
+            if nameStep == .signIn {
+                // No heading over the sign-in buttons (they say it themselves); the wordmark gets a little more air
+                // than it had above the old heading instead (52 + 20 vs 52).
+                Color.clear.frame(height: 20)
+            } else {
+                Text(t("Size nasıl hitap edelim?")).font(RealFont.inter(21, .semibold)).kerning(-0.3).foregroundStyle(Color(argb: 0xFFF7F7F8))
+                    .opacity(questionAlpha).offset(y: questionOffset)
+                Color.clear.frame(height: 20)
+            }
             if nameStep != .signIn {
             HStack {
                 ZStack(alignment: .leading) {
@@ -156,13 +162,13 @@ struct WelcomeScreen: View {
             }
             } else {
             Group {
+                appleButton
+                Color.clear.frame(height: 9)
                 googleButton
                 if let authError {
                     Text(authError).font(RealFont.inter(12)).foregroundStyle(Color(argb: 0xFFFF9A9A))
                         .multilineTextAlignment(.center).frame(width: 300).padding(.top, 8)
                 }
-                Color.clear.frame(height: 9)
-                appleButton
                 Color.clear.frame(height: 9)
                 if auth.isAvailable {
                     Button { focused = false; authError = nil; showEmailAuth = true } label: {
@@ -184,20 +190,7 @@ struct WelcomeScreen: View {
                 Color.clear.frame(height: 16)
                 // Kept quiet on purpose: one global line for every region, the usual "by continuing" notice.
                 // KVKK and the other regional notices live inside the privacy pages; AI asks for its own consent.
-                let docLang = I18n.isEnglish ? "en" : "tr"
-                Text(t("Devam ederek Kullanım koşulları’nı kabul etmiş olursun."))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.32))
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 300)
-                    .padding(.bottom, 4)
-                HStack(spacing: 0) {
-                    link(t("Kullanım koşulları")) { if let u = URL(string: privacyOrigin + "/terms?lang=" + docLang) { openURL(u) } }
-                    linkDot
-                    link(t("Gizlilik politikası")) { if let u = URL(string: privacyOrigin + "/privacy?lang=" + docLang) { openURL(u) } }
-                    linkDot
-                    link(t("Veri kullanımı")) { focused = false; showDataUse = true }
-                }
+                legalLine
             }
             .opacity(inputAlpha)
             }
@@ -224,7 +217,7 @@ struct WelcomeScreen: View {
                     Image("GoogleG").resizable().frame(width: 18, height: 18)
                     Text(auth.busy ? t("Google açılıyor…") : t("Google ile devam et"))
                 }
-                    .font(RealFont.inter(15, .semibold)).foregroundStyle(.black)
+                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(.black)
                     .frame(width: 300, height: 50)
                     .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
             }
@@ -254,7 +247,7 @@ struct WelcomeScreen: View {
                     Image(systemName: "apple.logo").font(.system(size: 17))
                     Text(t("Apple ile devam et"))
                 }
-                    .font(RealFont.inter(15, .semibold)).foregroundStyle(.black)
+                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(.black)
                     .frame(width: 300, height: 50)
                     .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
             }
@@ -283,15 +276,39 @@ struct WelcomeScreen: View {
             if label.hasPrefix("Apple") { Image(systemName: "apple.logo").font(.system(size: 17)) }
             Text(t(label))
         }
-        .font(RealFont.inter(15, .semibold)).foregroundStyle(Color(argb: 0xFF66666E))
+        .font(.system(size: 16, weight: .semibold)).foregroundStyle(Color(argb: 0xFF66666E))
             .frame(width: 300, height: 50)
             .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white.opacity(0.05)))
             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.06), lineWidth: 1))
             .accessibilityLabel(t("{0}, şu an kullanılamıyor", t(label)))
     }
 
-    private var linkDot: some View {
-        Text("·").font(RealFont.inter(11)).foregroundStyle(.white.opacity(0.3)).padding(.horizontal, 7)
+    /// One centred sentence (two lines at most at 300pt, so on the smallest iPhone too); its links are markdown in the
+    /// translation: terms / privacy open the same pages as before, data opens the Veri kullanımı sheet.
+    private var legalLine: some View {
+        let docLang = I18n.isEnglish ? "en" : "tr"
+        let sentence = t("Devam ederek [Koşullar’ı](terms), [Gizlilik Politikası’nı](privacy) ve [Veri Kullanımı’nı](data) kabul etmiş olursun.")
+        var text = (try? AttributedString(markdown: sentence)) ?? AttributedString(sentence)
+        for run in text.runs where run.link != nil {
+            text[run.range].underlineStyle = .single
+        }
+        return Text(text)
+            .font(RealFont.inter(11))
+            .foregroundStyle(.white.opacity(0.38))
+            .tint(.white.opacity(0.62))
+            .lineSpacing(3)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 300)
+            .fixedSize(horizontal: false, vertical: true)
+            .environment(\.openURL, OpenURLAction { url in
+                switch url.absoluteString {
+                case "terms": if let u = URL(string: privacyOrigin + "/terms?lang=" + docLang) { openURL(u) }
+                case "privacy": if let u = URL(string: privacyOrigin + "/privacy?lang=" + docLang) { openURL(u) }
+                case "data": focused = false; showDataUse = true
+                default: break
+                }
+                return .handled
+            })
     }
 
     private func link(_ label: String, action: @escaping () -> Void) -> some View {

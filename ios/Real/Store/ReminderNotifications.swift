@@ -497,4 +497,7 @@ extension Notification.Name {
     static let realOpenCategory = Notification.Name("REALOpenCategory")
     /// Pano push tap → open that board (its id waits in PanoStore.pendingOpen until home is there).
     static let realOpenPanoBoard = Notification.Name("REALOpenPanoBoard")
+    /// The Liste widget's +: home comes back (a category opens through realOpenCategory), then the composer.
+    static let realShowHome = Notification.Name("REALShowHome")
+    static let realNewCard = Notification.Name("REALNewCard")
 }

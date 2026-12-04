@@ -30,7 +30,7 @@ struct PlannerEventEditor: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.black.opacity(appeared ? 0.34 : 0).ignoresSafeArea()
+            Color.black.opacity(appeared ? LiquidGlassTokens.openScrim : 0).ignoresSafeArea()
                 .onTapGesture { close() }
             panel
                 .padding(.horizontal, 14).padding(.bottom, 12)
@@ -82,7 +82,7 @@ struct PlannerEventEditor: View {
                     ForEach([30, 45, 60, 90, 120, 150, 180], id: \.self) { mins in
                         let sel = duration == mins
                         Button { duration = sel ? nil : mins } label: {
-                            Text("\(mins) min").font(RealFont.inter(11, sel ? .semibold : .regular))
+                            Text(t("{0} dk", mins)).font(RealFont.inter(11, sel ? .semibold : .regular))
                                 .foregroundStyle(sel ? Color(argb: 0xFFDCE9FF) : .white.opacity(0.72))
                                 .padding(.horizontal, 11).padding(.vertical, 7)
                                 .background(RoundedRectangle(cornerRadius: 12).fill(sel ? Color(argb: 0xFF91B9FF).opacity(0.22) : .white.opacity(0.055)))
@@ -110,8 +110,8 @@ struct PlannerEventEditor: View {
             }
         }
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 12)
-        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Color.black.opacity(0.34)))
-        .liquidGlass(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        // The same open-composer glass as the Home composer.
+        .composerGlass(RoundedRectangle(cornerRadius: 28, style: .continuous), open: true)
         .animation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.24), value: activeTool)
     }
 

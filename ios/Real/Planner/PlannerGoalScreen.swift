@@ -653,7 +653,7 @@ private struct GoalComposerWindow: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(t("{0} için yeni hedef", categoryName)).font(RealFont.inter(12)).foregroundStyle(Color(argb: 0xFF8C8C95)).lineLimit(1)
                 HStack {
-                    TextField("", text: $text, prompt: Text("Add to REAL").foregroundStyle(Color(argb: 0xFF7C7C85)))
+                    TextField("", text: $text, prompt: Text(t("REAL'e ekle")).foregroundStyle(Color(argb: 0xFF7C7C85)))
                         .font(RealFont.inter(18)).foregroundStyle(.white).tint(accent)
                         .focused($focused).submitLabel(.done).onSubmit(submit)
                         .frame(minHeight: 44)
@@ -664,7 +664,7 @@ private struct GoalComposerWindow: View {
                             .background(Circle().fill(text.isEmpty ? Color.white.opacity(0.10) : accent))
                     }
                     .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .accessibilityLabel("Add goal")
+                    .accessibilityLabel(t("Hedef ekle"))
                 }
             }
             .padding(.leading, 20).padding(.trailing, 10).padding(.vertical, 12)

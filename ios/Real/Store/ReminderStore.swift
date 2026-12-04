@@ -354,6 +354,8 @@ final class ReminderStore {
             for (index, item) in removed where !self.reminders.contains(where: { $0.id == item.id }) {
                 self.reminders.insert(item, at: min(index, self.reminders.count))
             }
+            // If the deletion already reached the account, the same cards come back there too (not as new cards).
+            RealCloudSync.shared.requestRestore(cards: removed.map(\.element.id))
             self.save()
             removed.forEach { NotificationScheduler.schedule($0.element) }
         }

@@ -124,10 +124,14 @@ struct ConfirmSheet: View {
 
 /// PermissionSheet's scrim and glass surface (grabber, 28pt centred title, body) around the sheet's own content.
 /// [content] gets `close(then)`, which slides the sheet away, dismisses, then runs `then`.
-private struct RealSheetSurface<Content: View>: View {
+struct RealSheetSurface<Content: View>: View {
     let onDismiss: () -> Void
     let title: String
     let description: String
+    /// While true the scrim does not close the sheet (a request is running).
+    var locked = false
+    /// 0…1: the "sent" glow over the whole sheet (a pale tint and a light from the lower middle).
+    var glow: Double = 0
     @ViewBuilder let content: (_ entered: Bool, _ close: @escaping (@escaping () -> Void) -> Void) -> Content
 
     @State private var shown = false
@@ -136,16 +140,25 @@ private struct RealSheetSurface<Content: View>: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             Color.black.opacity(shown ? 0.68 : 0).ignoresSafeArea()
-                .onTapGesture { close {} }
+                .onTapGesture { if !locked { close {} } }
             VStack(spacing: 0) {
                 Capsule().fill(.white.opacity(0.22)).frame(width: 38, height: 4)
                 Color.clear.frame(height: 30)
-                Text(title).font(RealFont.inter(28, .medium)).kerning(-0.9).foregroundStyle(Color(argb: 0xFFF3F1F4))
-                    .multilineTextAlignment(.center).frame(maxWidth: .infinity).sheetStagger(entered, 0.08)
+                // A new title (another page of the same sheet) crossfades in place.
+                ZStack {
+                    Text(title).font(RealFont.inter(28, .medium)).kerning(-0.9).foregroundStyle(Color(argb: 0xFFF3F1F4))
+                        .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                        .id(title).transition(.sheetPage)
+                }
+                .sheetStagger(entered, 0.08)
                 if !description.isEmpty {
                     Color.clear.frame(height: 12)
-                    Text(description).font(RealFont.inter(16)).foregroundStyle(Color(argb: 0xFF9B9BA4)).lineSpacing(4)
-                        .multilineTextAlignment(.center).padding(.horizontal, 6).frame(maxWidth: .infinity).sheetStagger(entered, 0.15)
+                    ZStack {
+                        Text(description).font(RealFont.inter(16)).foregroundStyle(Color(argb: 0xFF9B9BA4)).lineSpacing(4)
+                            .multilineTextAlignment(.center).padding(.horizontal, 6).frame(maxWidth: .infinity)
+                            .id(description).transition(.sheetPage)
+                    }
+                    .sheetStagger(entered, 0.15)
                 }
                 content(entered, close)
                 Color.clear.frame(height: 8)
@@ -164,6 +177,21 @@ private struct RealSheetSurface<Content: View>: View {
                         .strokeBorder(LinearGradient(colors: [LiquidGlassTokens.contentEdgeTop, LiquidGlassTokens.contentEdgeBottom], startPoint: .top, endPoint: .bottom), lineWidth: 0.75))
                     .ignoresSafeArea(edges: .bottom)
             }
+            .overlay {
+                if glow > 0 {
+                    let tint = Color(argb: 0xFFE4E8DC)
+                    GeometryReader { g in
+                        ZStack {
+                            tint.opacity(0.16 * glow)
+                            RadialGradient(colors: [tint.opacity(0.62 * glow), .clear], center: UnitPoint(x: 0.5, y: 0.62),
+                                           startRadius: 0, endRadius: max(g.size.width, g.size.height) * 0.7)
+                        }
+                    }
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 32, topTrailingRadius: 32, style: .continuous))
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+                }
+            }
             .offset(y: shown ? 0 : 640)
         }
         .onAppear {
@@ -178,12 +206,30 @@ private struct RealSheetSurface<Content: View>: View {
     }
 }
 
-private extension View {
-    /// staggerIn: fade + 18pt rise, 440ms, per-element delay.
+extension View {
+    /// staggerIn: fade + 18pt rise, 440ms emphasized, per-element delay; with Reduce Motion only the fade.
     func sheetStagger(_ entered: Bool, _ delay: Double) -> some View {
-        opacity(entered ? 1 : 0)
-            .offset(y: entered ? 0 : 18)
+        modifier(SheetStagger(entered: entered, delay: delay))
+    }
+}
+
+private struct SheetStagger: ViewModifier {
+    let entered: Bool
+    let delay: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(entered ? 1 : 0)
+            .offset(y: entered || reduceMotion ? 0 : 18)
             .animation(.timingCurve(0.16, 1, 0.3, 1, duration: 0.44).delay(delay), value: entered)
+    }
+}
+
+extension AnyTransition {
+    /// One page of a sheet giving way to another: fade in 180 ms, out 120 ms.
+    static var sheetPage: AnyTransition {
+        .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.18)), removal: .opacity.animation(.easeIn(duration: 0.12)))
     }
 }
 
